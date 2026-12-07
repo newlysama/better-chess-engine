@@ -15,7 +15,8 @@ A chess engine written in **C++23**, built around **bitboards** and **magic bitb
 - [Installing dependencies](#installing-dependencies)
 - [Building](#building)
 - [Usage](#usage)
-- [How to play](#how-to-play-in-the-console)
+- [How to play online](#how-to-play-online)
+- [How to play in the console](#how-to-play-in-the-console)
 - [Tests](#tests)
 - [Performance](#performance)
 - [Generating magic numbers](#generating-magic-numbers-advanced)
@@ -66,7 +67,7 @@ A console mode (`-Dconsole=true`) renders the board with colored Unicode pieces 
 - Automatic end of game on checkmate and automatic draws
 
 ### 🌐 Online game server
-A server mode (`-Dserver=true`) lets anyone play online, with **JSON over WebSocket** (Boost.Beast):
+A server mode (`-Dserver=true`) lets anyone play online, with **JSON over WebSocket** (Boost.Beast), from the console (`--connect`, see [How to play online](#how-to-play-online)) or any WebSocket client:
 - Create a room and share its **invitation code**; the second player joins with it and the game starts
 - **Spectate** any game with the same code
 - Server-authoritative moves (UCI notation), resignation, draw offers and claims
@@ -99,7 +100,7 @@ A GitHub Actions pipeline (`.github/workflows/build.yml`) automatically builds t
 
 ## What's not implemented yet
 
-- **Web interface**: the server is ready, the web client (TypeScript) is not written yet.
+- **Web interface**: online games are played from the console, or with a minimal development web client (`client/dev/`): the real web interface (TypeScript) is not written yet.
 - **Clocks**: games have no time control yet, and a disconnected player is never declared forfeit.
 - **AI / automated opponent**: no search algorithm (minimax, alpha-beta, MCTS, etc.) or position evaluation function exists yet. The engine produces legal moves but doesn't "choose" a move for you.
 
@@ -117,6 +118,7 @@ better-chess-engine/
 │   │   ├── game/            # Game (make/unmake), Move, MoveList (generation)
 │   │   ├── magics_generator/# Magic number generation
 │   │   └── benchmark/       # Parallelized perft benchmark (TBB)
+│   ├── client/              # WebSocket client (online console mode)
 │   ├── logging/             # spdlog wrapper
 │   ├── server/
 │   │   ├── core/            # Rooms, lobby and JSON protocol (no network)
@@ -125,9 +127,11 @@ better-chess-engine/
 │   │   ├── main.cpp         # Entry point, dispatch based on build mode
 │   │   ├── options.h        # CLI argument parsing
 │   │   ├── console_runner/  # Console game loop
+│   │   ├── online_runner/   # Online game loop in the console
 │   │   └── server_runner/   # Online server startup
 │   ├── ui/console/          # Board rendering in the console (ANSI + Unicode)
 │   └── utils/               # Various utility functions
+├── client/dev/                # Development web client (single HTML file)
 ├── docs/                      # Online server protocol
 ├── tests/
 │   ├── engine/                # GoogleTest unit tests (engine)
@@ -176,23 +180,38 @@ export CC=clang-19
 export CXX=clang++-19
 ```
 
-### Or: build inside Docker
+### Or: use Docker
 
-No local toolchain needed — the `Dockerfile` at the repo root carries the
-same packages CI installs. Build the image once, then mount the repo into
-it for any build:
+No local toolchain needed. Every image is managed with **Docker Compose** (`docker-compose.yml`):
+
+| Service | Image | Description |
+|---|---|---|
+| `server` | `bce-server` (`Dockerfile.server`) | The online server, compiled in release and shipped alone in a small image (~90 MB), on port `8080` |
+| `client` | `nginx:alpine` | The development web client (`client/dev/`), on port `8000` |
+| `builder` | `bce-builder` (`Dockerfile`) | The build environment (same packages as CI), with the repository mounted. `dev` profile: not started by `up` |
 
 ```bash
-docker build -t bce-builder .
-docker run --rm -it --user "$(id -u):$(id -g)" -v "$PWD":/workspace bce-builder
+docker compose up -d --build     # start the server and the web client
+docker compose logs -f server    # follow the server's logs
+docker compose down              # stop everything
+docker compose --profile dev down --volumes --rmi all   # stop everything, and remove the images and the logs volume
+```
+
+The ports can be changed with `SERVER_PORT` / `CLIENT_PORT` (e.g. `SERVER_PORT=9000 docker compose up -d`). The server's log files are kept in the `server-logs` volume.
+
+To build or test anything inside the build environment:
+
+```bash
+HOST_UID=$(id -u) HOST_GID=$(id -g) docker compose run --rm builder
 # inside the container:
 meson setup build -Dmode=release -Dconsole=true
 ninja -C build
 ./build/src/main/chess
 ```
 
-`--user "$(id -u):$(id -g)"` keeps build artifacts owned by you instead of
-root (the container runs as root by default).
+`HOST_UID` / `HOST_GID` keep build artifacts owned by you instead of root.
+
+> ⚠️ Release builds use `-march=native`: the server image only runs on CPUs of the same family as the machine that built it.
 
 ---
 
@@ -227,6 +246,7 @@ meson setup build -Dmode=release -Dconsole=true -Dserver=true
 ninja -C build
 ./build/src/main/chess                         # local game in the console
 ./build/src/main/chess --server --port 8080    # online server
+./build/src/main/chess --connect ws://localhost:8080 --name alice   # play on a server, from the console
 ```
 
 ### Example: debug build (with sanitizers)
@@ -255,6 +275,7 @@ The options accepted by the `chess` executable depend on how it was built:
 | `--fen <fen>` | `-Dconsole=true` builds |
 | `--server`: start the online server (optional in server-only builds, which always start it) | `-Dserver=true` builds |
 | `--address <ip>` (default `127.0.0.1`), `--port <port>` (default `8080`), after `--server` | `-Dserver=true` builds |
+| `--connect <url> [--name <name>] [--token <token>]`: play on an online server from the console | `-Dconsole=true -Dserver=true` builds |
 | `--bench <depth>` | every build except `-Dgenerate_magics=true` |
 
 ```bash
@@ -284,6 +305,94 @@ ninja -C build-bench
 ```
 
 The `--bench` mode runs a parallelized *perft* across 35 test positions and reports, for each one, the number of nodes searched, the elapsed time, and nodes per second, followed by an overall summary (min/max/average).
+
+---
+
+## How to play online
+
+Two players (and any number of spectators) play through a server, each one from their own console.
+
+### 1. Build the console + server binary
+
+The online console mode needs a binary built with **both** `console` and `server` options:
+
+```bash
+meson setup build -Dmode=release -Dconsole=true -Dserver=true
+ninja -C build
+```
+
+> 💡 If `build/` already exists with other options, reconfigure it instead: `meson setup --reconfigure build -Dmode=release -Dconsole=true -Dserver=true && ninja -C build`. A binary built without these options answers `--connect` with a usage error.
+
+### 2. Start a server
+
+Either run it yourself, in its own terminal:
+
+```bash
+./build/src/main/chess --server --port 8080
+```
+
+Or with Docker, in the background (no local build needed for the server itself):
+
+```bash
+docker compose up -d --build server
+docker compose logs -f server      # follow its logs
+```
+
+The server listens on port `8080` by default. If the port is already taken (another server, an old container...), pick another one: `--port 9000`, or `SERVER_PORT=9000 docker compose up -d --build server`, and use that port in the next step.
+
+### 3. Connect each player
+
+Each player runs, in their own terminal:
+
+```bash
+./build/src/main/chess --connect ws://localhost:8080 --name alice
+```
+
+Then:
+
+1. The first player creates a game: `create` (random color), `create white` or `create black`. The console prints the game's **invitation code** (e.g. `K7MQ2X`).
+2. The second player joins it with this code: `join K7MQ2X`. The game starts.
+3. Anyone else can spectate it: `watch K7MQ2X`.
+
+### 4. Play
+
+The board is the local console's one, redrawn after each move (your opponent's included):
+
+| Command | Action |
+|---|---|
+| `E2E4`, `e2e4` | Play a move (from square + to square) |
+| `e7e8q` | Promote to a queen (`q`, `r`, `b`, `n`). Without the piece, it is asked |
+| `resign` | Resign the game |
+| `draw` | Offer a draw, or accept your opponent's offer |
+| `decline` | Decline your opponent's draw offer |
+| `claim` | Claim a draw by threefold repetition or 50-move rule (when available) |
+| `board` | Redraw the board |
+| `leave` | Leave the room (once the game is over, or before it starts) |
+| `create`, `join <code>`, `watch <code>` | Start or join another game, once the current one is over |
+| `quit` | Quit the console |
+
+### 5. Quit and come back
+
+When connecting, the console prints your **session token**. If you quit or lose the connection during a game, your seat is kept: reconnect with this token to get back to your game.
+
+```bash
+./build/src/main/chess --connect ws://localhost:8080 --token <token>
+```
+
+A room without any connected player is removed after 10 minutes.
+
+### 6. Stop the server
+
+- Started yourself: `Ctrl+C` in its terminal.
+- Started with Docker: `docker compose down`. To also remove the images and the logs volume: `docker compose --profile dev down --volumes --rmi all`.
+
+### Playing with someone on another machine
+
+The server must listen on every network interface: `./build/src/main/chess --server --address 0.0.0.0 --port 8080` (the Docker image already does). The other player connects with your machine's address, e.g. `--connect ws://192.168.1.20:8080`, provided the port is reachable (firewall, router). Only `ws://` URLs are supported (no TLS).
+
+### From a browser
+
+`client/dev/index.html` is a minimal development web client, waiting for the real web interface: open it directly in a browser, or start it with the server (`docker compose up -d --build`, then http://localhost:8000).
 
 ---
 
