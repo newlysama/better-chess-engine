@@ -20,6 +20,9 @@ namespace conf::paths
     // Path to log files
     inline const std::string logFilePath = (rootPath / "logs" / "engine.log").string();
 
+    // Path to the online server's log files
+    inline const std::string serverLogFilePath = (rootPath / "logs" / "server.log").string();
+
     inline const std::string consoleUIHeaderPath = (rootPath / "src" / "ui" / "console" / "header.txt").string();
 } // namespace conf::paths
 
