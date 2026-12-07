@@ -41,10 +41,14 @@ static int run([[maybe_unused]] const options::Options& options)
     }
 
 #if defined(RUN_SERVER)
-    server_runner::ServerRunner runner{options.address, options.port};
-    return runner.run();
+    if (options.server)
+    {
+        server_runner::ServerRunner runner{options.address, options.port};
+        return runner.run();
+    }
+#endif
 
-#elif defined(PLAY_CONSOLE)
+#if defined(PLAY_CONSOLE)
     auto fen = options.fen;
 
     try

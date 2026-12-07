@@ -209,7 +209,7 @@ The project uses **Meson**, with a "single-mode build" system: each executable i
 | `-Dserver` | `true` \| `false` | Builds the online game server |
 | `-Dgenerate_magics` | `true` \| `false` | Builds the magic-number generation tool |
 
-> ⚠️ `generate_magics`, `console`, `server` and the `test` mode are mutually exclusive builds.
+> ⚠️ `generate_magics` is incompatible with every other option and with the `test` mode, and `server` is incompatible with the `test` mode. `console` and `server` can be combined into a single binary.
 
 ### Example: build the console-playable game (release)
 
@@ -219,6 +219,15 @@ ninja -C build
 ```
 
 The resulting executable is `build/src/main/chess`.
+
+### Example: one binary to play locally and run the server
+
+```bash
+meson setup build -Dmode=release -Dconsole=true -Dserver=true
+ninja -C build
+./build/src/main/chess                         # local game in the console
+./build/src/main/chess --server --port 8080    # online server
+```
 
 ### Example: debug build (with sanitizers)
 
@@ -242,9 +251,10 @@ The options accepted by the `chess` executable depend on how it was built:
 
 | Option | Available in |
 |---|---|
-| *(none)*: start a game | `-Dconsole=true` builds |
+| *(none)*: start a game (or the server, in server-only builds) | `-Dconsole=true` builds |
 | `--fen <fen>` | `-Dconsole=true` builds |
-| `--address <ip>` (default `127.0.0.1`), `--port <port>` (default `8080`): start the server | `-Dserver=true` builds |
+| `--server`: start the online server (optional in server-only builds, which always start it) | `-Dserver=true` builds |
+| `--address <ip>` (default `127.0.0.1`), `--port <port>` (default `8080`), after `--server` | `-Dserver=true` builds |
 | `--bench <depth>` | every build except `-Dgenerate_magics=true` |
 
 ```bash
@@ -260,7 +270,7 @@ The options accepted by the `chess` executable depend on how it was built:
 
 ```bash
 # Start the online server, reachable from other machines on port 9000 (server build)
-./build/src/main/chess --address 0.0.0.0 --port 9000
+./build/src/main/chess --server --address 0.0.0.0 --port 9000
 ```
 
 The server runs until `Ctrl+C` / `SIGTERM`. In production, put it behind a reverse proxy handling TLS (`wss://`).

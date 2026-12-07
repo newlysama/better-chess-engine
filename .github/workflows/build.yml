@@ -16,8 +16,6 @@ jobs:
         generate_magics: [ true, false ]
 
         exclude:
-          - console: true
-            server: true
           - server: true
             generate_magics: true
           - mode: test

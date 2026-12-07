@@ -102,8 +102,8 @@ if console == true
 endif
 
 if server == true
-  if console == true or mode == 'test'
-    error('Cannot use server with console option or test build mode.')
+  if generate_magics == true or mode == 'test'
+    error('Cannot use server with generate_magics option or test build mode.')
   else
     add_project_arguments(
       '-DRUN_SERVER',

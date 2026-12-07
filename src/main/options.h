@@ -25,6 +25,7 @@ namespace options
         std::optional<std::string> fen{};
         bool benchmark{false};
         int benchmark_depth{0};
+        bool server{false};
         std::string address{"127.0.0.1"};
         uint16_t port{8080};
     };
@@ -68,12 +69,58 @@ namespace options
     }
 
     /**
+     * @brief Parse the server's options : pairs of --address <ip> / --port <port>.
+     *
+     * @param [in]      args  : the command-line arguments
+     * @param [in]      first : index of the first server option in args
+     * @param [in, out] opt   : the options to fill
+     * @param [in]      usage : the error message for an unknown option
+     * @return nothing / error message if an option is invalid
+     */
+    inline std::expected<void, std::string> parseServerOptions(const std::vector<std::string>& args,
+                                                               std::size_t first, Options& opt,
+                                                               const std::string& usage)
+    {
+        for (std::size_t i = first; i < args.size(); i += 2)
+        {
+            if (i + 1 >= args.size())
+            {
+                return std::unexpected(usage);
+            }
+
+            if (args[i] == "--address")
+            {
+                opt.address = args[i + 1];
+            }
+            else if (args[i] == "--port")
+            {
+                auto port = parsePort(args[i + 1]);
+                if (!port)
+                {
+                    return std::unexpected(port.error());
+                }
+
+                opt.port = port.value();
+            }
+            else
+            {
+                return std::unexpected(usage);
+            }
+        }
+
+        opt.server = true;
+        return std::expected<void, std::string>{};
+    }
+
+    /**
      * @brief Validate argv and return Options or an error message.
      *
      * - generate_magics builds take no option.
      * - Every other build accepts --bench <depth>.
      * - Console builds also accept --fen <fen>, and start a game when no option is given.
-     * - Server builds also accept --address <ip> and --port <port>, and start the server.
+     * - Server builds also accept [--server] [--address <ip>] [--port <port>], and start the server.
+     * - Console + server builds start a game by default ([--fen <fen>]), or the server with
+     *   --server [--address <ip>] [--port <port>].
      */
     inline std::expected<Options, std::string> parse(int argc, char* argv[])
     {
@@ -101,34 +148,41 @@ namespace options
                 return opt;
             }
 
-            #if defined(RUN_SERVER)
-                const std::string usage = "Usage : ./chess [--address <ip>] [--port <port>] | --bench <depth>";
+            #if defined(RUN_SERVER) && defined(PLAY_CONSOLE)
+                const std::string usage =
+                    "Usage : ./chess [--fen <fen>] | --server [--address <ip>] [--port <port>] | --bench <depth>";
 
-                for (std::size_t i = 0; i < args.size(); i += 2)
+                if (args.empty())
+                    return opt;
+
+                // --fen <FEN>
+                if (args.size() == 2 && args[0] == "--fen")
                 {
-                    if (i + 1 >= args.size())
+                    opt.fen = std::string(args[1]);
+                    return opt;
+                }
+
+                // --server [--address <ip>] [--port <port>]
+                if (args[0] == "--server")
+                {
+                    auto parsed = parseServerOptions(args, 1, opt, usage);
+                    if (!parsed)
                     {
-                        return std::unexpected(usage);
+                        return std::unexpected(parsed.error());
                     }
 
-                    if (args[i] == "--address")
-                    {
-                        opt.address = args[i + 1];
-                    }
-                    else if (args[i] == "--port")
-                    {
-                        auto port = parsePort(args[i + 1]);
-                        if (!port)
-                        {
-                            return std::unexpected(port.error());
-                        }
+                    return opt;
+                }
 
-                        opt.port = port.value();
-                    }
-                    else
-                    {
-                        return std::unexpected(usage);
-                    }
+                return std::unexpected(usage);
+            #elif defined(RUN_SERVER)
+                const std::string usage = "Usage : ./chess [--server] [--address <ip>] [--port <port>] | --bench <depth>";
+
+                // --server is optional : this build only runs the server
+                auto parsed = parseServerOptions(args, (!args.empty() && args[0] == "--server") ? 1 : 0, opt, usage);
+                if (!parsed)
+                {
+                    return std::unexpected(parsed.error());
                 }
 
                 return opt;
