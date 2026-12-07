@@ -14,6 +14,11 @@ if server == true or mode == 'test'
     subdir('server/')
 endif
 
+# The WebSocket client, to play on a server from the console
+if console == true and server == true
+    subdir('client/')
+endif
+
 if mode != 'test'
     subdir('main/')
 endif

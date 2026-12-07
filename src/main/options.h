@@ -28,6 +28,9 @@ namespace options
         bool server{false};
         std::string address{"127.0.0.1"};
         uint16_t port{8080};
+        std::optional<std::string> connect{};
+        std::optional<std::string> name{};
+        std::optional<std::string> token{};
     };
 
     /**
@@ -113,14 +116,52 @@ namespace options
     }
 
     /**
+     * @brief Parse the online console options : --connect <url>, then pairs of --name <name> / --token <token>.
+     *
+     * @param [in]      args  : the command-line arguments, starting with --connect
+     * @param [in, out] opt   : the options to fill
+     * @param [in]      usage : the error message for an unknown option
+     * @return nothing / error message if an option is invalid
+     */
+    inline std::expected<void, std::string> parseConnectOptions(const std::vector<std::string>& args, Options& opt,
+                                                                const std::string& usage)
+    {
+        if (args.size() < 2 || args.size() % 2 != 0)
+        {
+            return std::unexpected(usage);
+        }
+
+        opt.connect = args[1];
+
+        for (std::size_t i = 2; i < args.size(); i += 2)
+        {
+            if (args[i] == "--name")
+            {
+                opt.name = args[i + 1];
+            }
+            else if (args[i] == "--token")
+            {
+                opt.token = args[i + 1];
+            }
+            else
+            {
+                return std::unexpected(usage);
+            }
+        }
+
+        return std::expected<void, std::string>{};
+    }
+
+    /**
      * @brief Validate argv and return Options or an error message.
      *
      * - generate_magics builds take no option.
      * - Every other build accepts --bench <depth>.
      * - Console builds also accept --fen <fen>, and start a game when no option is given.
      * - Server builds also accept [--server] [--address <ip>] [--port <port>], and start the server.
-     * - Console + server builds start a game by default ([--fen <fen>]), or the server with
-     *   --server [--address <ip>] [--port <port>].
+     * - Console + server builds start a game by default ([--fen <fen>]), the server with
+     *   --server [--address <ip>] [--port <port>], or an online game in the console with
+     *   --connect <url> [--name <name>] [--token <token>].
      */
     inline std::expected<Options, std::string> parse(int argc, char* argv[])
     {
@@ -149,8 +190,8 @@ namespace options
             }
 
             #if defined(RUN_SERVER) && defined(PLAY_CONSOLE)
-                const std::string usage =
-                    "Usage : ./chess [--fen <fen>] | --server [--address <ip>] [--port <port>] | --bench <depth>";
+                const std::string usage = "Usage : ./chess [--fen <fen>] | --server [--address <ip>] [--port <port>] | "
+                                          "--connect <url> [--name <name>] [--token <token>] | --bench <depth>";
 
                 if (args.empty())
                     return opt;
@@ -159,6 +200,18 @@ namespace options
                 if (args.size() == 2 && args[0] == "--fen")
                 {
                     opt.fen = std::string(args[1]);
+                    return opt;
+                }
+
+                // --connect <url> [--name <name>] [--token <token>]
+                if (args[0] == "--connect")
+                {
+                    auto parsed = parseConnectOptions(args, opt, usage);
+                    if (!parsed)
+                    {
+                        return std::unexpected(parsed.error());
+                    }
+
                     return opt;
                 }
 
