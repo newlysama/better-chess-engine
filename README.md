@@ -41,11 +41,21 @@ The engine generates legal moves piece by piece (pawns, knights, bishops, rooks,
 ### 🛡️ Check, double-check, and pin detection
 The board state continuously computes squares attacked by the opponent, pieces giving check to the king, blocking squares against a check from a sliding piece, and the allowed destinations for each pinned piece — ensuring only strictly legal moves are generated.
 
-### ↩️ Make / unmake system with a history stack
-Every move played (`makeMove`) saves the previous state needed to undo it (`unmakeMove`): castling rights, en passant square, move counters, check-related flags, captured piece, etc. This history stack (up to 256 half-moves) allows instant move undo without recomputing the position.
+### ↩️ Make / unmake system with a search stack
+When exploring positions (perft, and later search), every move made through a `SearchStack` saves the previous state needed to undo it: castling rights, en passant square, move counters, check-related flags, captured piece, legal moves list, etc. This stack (up to 256 plies deep from the exploration's root) allows instant move undo without recomputing the position. Each exploration thread owns its own `SearchStack`.
 
-### 📥 FEN parsing and validation
-A position can be initialized from a standard **FEN** string, with strict validation of every field (piece placement, side to move, castling rights, en passant square, move counters) and explicit error messages when the FEN is invalid.
+### 🎯 Game history and end of game detection
+Moves actually played in a game go through `Game::playMove` / `Game::playUciMove`, which validate them and record them in an unbounded history (`Game::undoMove` replays the game from its starting position). The game status is computed after each move:
+- **Automatic end**: checkmate, stalemate, insufficient material, fivefold repetition, 75-move rule
+- **Claimable draws**: threefold repetition, 50-move rule
+
+Repetitions are detected with **Zobrist hashing** (the en passant square only counts when the capture is actually possible).
+
+### 📥 FEN parsing, validation and export
+A position can be initialized from a standard **FEN** string, with strict validation of every field (piece placement, side to move, castling rights, en passant square, move counters) and explicit error messages when the FEN is invalid. Any position can be exported back to FEN (`Game::toFen`).
+
+### 🔤 UCI move notation
+Moves can be converted to and from **UCI** notation (`e2e4`, `e7e8q`), with explicit error messages for malformed or illegal moves.
 
 ### 🖥️ Playable console interface
 A console mode (`-Dconsole=true`) renders the board with colored Unicode pieces inside an ASCII grid, and lets two human players play against each other:
@@ -53,14 +63,17 @@ A console mode (`-Dconsole=true`) renders the board with colored Unicode pieces 
 - Undo the last move (`U`)
 - Offer a draw after the 50-move rule (`draw`)
 - Interactive prompt for the promotion piece
+- Automatic end of game on checkmate and automatic draws
 
 ### 🚀 Performance benchmark (perft)
 A benchmark mode runs the `perft` function (exhaustive count of reachable positions at a given depth) across 35 varied FEN positions, reporting nodes per second for each. The root-level computation is **parallelized with Intel oneTBB** to take advantage of multiple cores.
 
 ### 🧪 Test suite (GoogleTest)
 Tests cover:
-- FEN parsing (`test_fen_constructor.cpp`)
-- Make/unmake symmetry (`test_make_unmake.cpp`)
+- FEN parsing (`test_fen_constructor.cpp`) and export (`test_fen_export.cpp`)
+- Make/unmake symmetry through the search stack (`test_make_unmake.cpp`)
+- UCI move notation (`test_uci.cpp`)
+- Game history, undo and end of game detection (`test_game_status.cpp`)
 - Move generation (`test_movegen.cpp`)
 - Perft-based validation with detailed per-move-type counters — captures, castles, en passant, promotions, checks (`test_perft.cpp`)
 
