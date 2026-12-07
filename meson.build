@@ -17,6 +17,7 @@ project(
 mode            = get_option('mode')
 generate_magics = get_option('generate_magics')
 console         = get_option('console')
+server          = get_option('server')
 
 tbb_dep = dependency(
   'tbb',
@@ -79,8 +80,8 @@ elif mode == 'test'
 endif
 
 if generate_magics == true
-  if console == true or mode == 'test'
-    error('Cannot use generate_magics with console option or test build mode.')
+  if console == true or server == true or mode == 'test'
+    error('Cannot use generate_magics with console / server options or test build mode.')
   else
     add_project_arguments(
       '-DGENERATE_MAGICS',
@@ -95,6 +96,17 @@ if console == true
   else
     add_project_arguments(
       '-DPLAY_CONSOLE',
+      language: 'cpp'
+    )
+  endif
+endif
+
+if server == true
+  if console == true or mode == 'test'
+    error('Cannot use server with console option or test build mode.')
+  else
+    add_project_arguments(
+      '-DRUN_SERVER',
       language: 'cpp'
     )
   endif

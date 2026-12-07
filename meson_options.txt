@@ -22,3 +22,11 @@ option(
     value       : false,
     description : 'Whether we want to play the game in the console.'
 )
+
+# Run the online game server
+option(
+    'server',
+    type        : 'boolean',
+    value       : false,
+    description : 'Whether we want to run the online game server.'
+)
