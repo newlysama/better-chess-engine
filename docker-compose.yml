@@ -1,6 +1,6 @@
 # Docker images of better-chess-engine.
 #
-#   docker compose up -d --build        # server (ws://localhost:8080) + web client (http://localhost:8000)
+#   docker compose up -d --build        # web interface (http://localhost:8000) + server (ws://localhost:8080)
 #   docker compose logs -f server       # follow the server's logs
 #   docker compose down                 # stop everything
 #
@@ -24,13 +24,13 @@ services:
       - server-logs:/src/logs
     restart: unless-stopped
 
-  # Web client, served as static files
-  client:
-    image: nginx:1.27-alpine
+  # Web interface (frontend/Dockerfile) : static files, and /ws proxied to the server
+  web:
+    build:
+      context: frontend
+    image: bce-web
     ports:
-      - "${CLIENT_PORT:-8000}:80"
-    volumes:
-      - ./client/dev:/usr/share/nginx/html:ro
+      - "${WEB_PORT:-8000}:80"
     depends_on:
       - server
     restart: unless-stopped
