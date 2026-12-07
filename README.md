@@ -213,7 +213,7 @@ docker compose down              # stop everything
 docker compose --profile dev down --volumes --rmi all   # stop everything, and remove the images and the logs volume
 ```
 
-The ports can be changed with `SERVER_PORT` / `WEB_PORT` (e.g. `WEB_PORT=9000 docker compose up -d`). The server's log files are kept in the `server-logs` volume.
+The ports can be changed with `SERVER_PORT` / `WEB_PORT` (e.g. `WEB_PORT=9000 docker compose up -d`). The server's log files are kept in the `server-logs` volume. The output of the containers (`docker compose logs`) is rotated too: 5 files of 10 MB per container.
 
 To build or test anything inside the build environment:
 
