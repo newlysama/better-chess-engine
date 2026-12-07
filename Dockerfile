@@ -1,7 +1,7 @@
 # Build environment for better-chess-engine.
 #
 # This image only carries the toolchain (meson, ninja, clang-19, spdlog,
-# gtest, oneTBB). It does not bundle the source: mount the repo at
+# gtest, oneTBB, nlohmann-json, Boost). It does not bundle the source: mount the repo at
 # /workspace and build inside the container, so the host never needs any
 # of these dependencies installed.
 #
@@ -37,6 +37,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         libspdlog-dev \
         libgtest-dev \
         libtbb-dev \
+        nlohmann-json3-dev \
+        libboost-dev \
         pkg-config \
         ca-certificates \
         locales \
