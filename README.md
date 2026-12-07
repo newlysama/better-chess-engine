@@ -94,7 +94,7 @@ The project uses **spdlog** for logging. In `debug`/`profile` mode, logs (trace 
 The online server has its own `server` logger (`SERVER_LOG_*` macros), filtered at runtime instead of compile time, so its `info` logs (connections, rooms, game results) are kept in `release` mode, where they go to stdout and to `logs/server.log` (5 rotating files of 10 MiB). Refused client actions and played moves are logged at `debug` level. Session tokens are never logged.
 
 ### 🔧 Continuous integration
-A GitHub Actions pipeline (`.github/workflows/build.yml`) automatically builds the project across every relevant combination of modes and options, and runs the test suite on every pull request.
+A GitHub Actions pipeline (`.github/workflows/build.yml`) automatically builds the project across every relevant combination of modes and options, and runs the test suites on every pull request to `main` or `dev`.
 
 ---
 
