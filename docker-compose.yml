@@ -11,6 +11,13 @@
 
 name: better-chess-engine
 
+# Rotation of the containers' output (docker compose logs) : Docker keeps it all by default
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "5"
+
 services:
   # Online game server (Dockerfile.server)
   server:
@@ -22,6 +29,7 @@ services:
       - "${SERVER_PORT:-8080}:8080"
     volumes:
       - server-logs:/src/logs
+    logging: *logging
     restart: unless-stopped
 
   # Web interface (frontend/Dockerfile) : static files, and /ws proxied to the server
@@ -33,6 +41,7 @@ services:
       - "${WEB_PORT:-8000}:80"
     depends_on:
       - server
+    logging: *logging
     restart: unless-stopped
 
   # Build environment (Dockerfile) : toolchain only, the repository is mounted
