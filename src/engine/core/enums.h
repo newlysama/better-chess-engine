@@ -146,6 +146,22 @@ namespace engine::core
         N_CASTLINGS = 4,
         UNKNOWN_CASTLING = 255
     };
+
+    /**
+     * @enum GameStatus
+     * @brief Enum of game states. Every status except ONGOING ends the game automatically.
+     */
+    enum GameStatus
+    {
+        ONGOING = 0,
+        CHECKMATE = 1,
+        STALEMATE = 2,
+        INSUFFICIENT_MATERIAL = 3,
+        FIVEFOLD_REPETITION = 4,
+        SEVENTY_FIVE_MOVES = 5,
+        N_GAME_STATUS = 6,
+        UNKNOWN_GAME_STATUS = 255
+    };
 } // namespace engine::core
 
 #endif // ENUMS_H_

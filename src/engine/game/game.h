@@ -14,6 +14,9 @@
 
 #include <deque>
 #include <expected>
+#include <string>
+#include <string_view>
+#include <vector>
 
 #include "engine/board/state.h"
 #include "engine/game/move_list.h"
@@ -47,6 +50,17 @@ namespace engine::game
         board::Bitboard prevBlockersBB = board::Bitboard{0ULL};
     };
 
+    /**
+     * @class Game
+     * @brief Holds a game and its history, and handles the moves.
+     *
+     * @details
+     * Two ways of playing moves coexist :
+     * - playMove() / playUciMove() / undoMove() : moves actually played in the game. They are validated,
+     *   recorded in an unbounded history and used to detect the end of the game (repetitions, etc...).
+     * - makeMove() / unmakeMove() : raw moves used to explore positions (perft, search). The previous
+     *   states are not stored in the game : a SearchStack, owned by the exploration, keeps them.
+     */
     class Game
     {
       public:
@@ -68,12 +82,143 @@ namespace engine::game
         ~Game() noexcept = default;
 
         /**
-         * @brief Make a move, and save to previous state if specified.
+         * @brief Make a move, without saving the previous state (the move can't be unmade).
          *
-         * @param [in] move  : The move to make
+         * @param [in] move : The move to make
+         */
+        inline void makeMove(const game::Move& move) noexcept
+        {
+            this->makeMoveImpl<false>(move, nullptr);
+        }
+
+        /**
+         * @brief Make a move, and save the previous state to be able to unmake it.
+         * Used to explore positions, through a SearchStack.
+         *
+         * @param [in]  move       : The move to make
+         * @param [out] unmakeInfo : Where to save the previous state
+         */
+        inline void makeMove(const game::Move& move, UnmakeInfo& unmakeInfo) noexcept
+        {
+            this->makeMoveImpl<true>(move, &unmakeInfo);
+        }
+
+        /**
+         * @brief Unmake a move (used in move simulation). The legal moves list is not restored.
+         *
+         * @param [in] move       : The move to unmake
+         * @param [in] unmakeInfo : The state saved when the move was made
+         */
+        void unmakeMove(const game::Move& move, const UnmakeInfo& unmakeInfo) noexcept;
+
+        /**
+         * @brief Play a move in the actual game : checks that the move is legal, makes it,
+         * generates the new legal moves and records the move in the game's history.
+         *
+         * @param [in] move : the move to play
+         * @return nothing / error message if the game is over or the move is not legal
+         */
+        std::expected<void, std::string> playMove(const game::Move& move) noexcept;
+
+        /**
+         * @brief Play a move given in UCI notation in the actual game.
+         *
+         * @param [in] uci : the move in UCI notation (ex: "e2e4", "e7e8q")
+         * @return nothing / error message if the input is invalid, the game is over or the move is not legal
+         */
+        std::expected<void, std::string> playUciMove(std::string_view uci) noexcept;
+
+        /**
+         * @brief Find the legal move matching a UCI notation in the current legal moves list.
+         *
+         * @param [in] uci : the move in UCI notation (ex: "e2e4", "e7e8q")
+         * @return the matching legal move / error message if the input is invalid or the move is not legal
+         */
+        std::expected<game::Move, std::string> parseUciMove(std::string_view uci) const noexcept;
+
+        /**
+         * @brief Undo the last move played with playMove(), by replaying the
+         * whole game from its starting position.
+         *
+         * @return bool : whether a move was undone (false if no move has been played)
+         */
+        bool undoMove() noexcept;
+
+        /**
+         * @brief Get the current status of the game.
+         * Every status except ONGOING ends the game automatically.
+         *
+         * @return core::GameStatus : the game status
+         */
+        core::GameStatus getStatus() const noexcept;
+
+        /**
+         * @brief Check if the current position occurred at least 3 times
+         * (a player can claim a draw).
+         *
+         * @return bool : whether the threefold repetition rule applies
+         */
+        bool isThreefoldRepetition() const noexcept;
+
+        /**
+         * @brief Check if no capture nor pawn move occurred in the last 50 moves
+         * (a player can claim a draw).
+         *
+         * @return bool : whether the fifty moves rule applies
+         */
+        bool isFiftyMovesRule() const noexcept;
+
+        /**
+         * @brief Check if no player has enough material left to checkmate :
+         * K vs K, K + minor piece vs K, or only bishops all standing on squares of the same color.
+         *
+         * @return bool : whether the material is insufficient
+         */
+        bool isInsufficientMaterial() const noexcept;
+
+        /**
+         * @brief Export the current position to FEN notation.
+         *
+         * @return std::string : the FEN string
+         */
+        inline std::string toFen() const noexcept
+        {
+            return m_state.toFen();
+        }
+
+        /**
+         * @brief Get the FEN notation of the game's starting position.
+         *
+         * @return const std::string& : the FEN string
+         */
+        inline const std::string& getStartFen() const noexcept
+        {
+            return m_startFen;
+        }
+
+        /**
+         * @brief Get the moves played in the game, in order.
+         *
+         * @return const std::vector<game::Move>& : the played moves
+         */
+        inline const std::vector<game::Move>& getHistory() const noexcept
+        {
+            return m_history;
+        }
+
+        board::State m_state;      // Game's state
+        game::MoveList m_moveList; // Legal move lists of the current m_halfMoveClock
+
+      private:
+        /**
+         * @brief Make a move, and save the previous state if specified.
+         *
+         * @param [in]  move       : The move to make
+         * @param [out] unmakeInfo : Where to save the previous state (only used if SAVE_STATE)
+         * @tparam SAVE_STATE      : Whether to save the previous state
          */
         template <bool SAVE_STATE>
-        void makeMove(const game::Move& move)
+        void makeMoveImpl(const game::Move& move, [[maybe_unused]] UnmakeInfo* unmakeInfo) noexcept
         {
             using namespace engine::core;
 
@@ -82,22 +227,25 @@ namespace engine::game
                      utils::toString(move.getMoveType()), utils::toString(move.getFromPiece()));
 
             // Save current state infos
-            UnmakeInfo unmakeInfo;
             if constexpr (SAVE_STATE)
             {
-                unmakeInfo.prevCastlingRights = m_state.m_castlingRights;
-                unmakeInfo.prevEpSquare = m_state.m_epSquare;
-                unmakeInfo.prevHalfMoveClock = m_state.m_halfMoveClock;
-                unmakeInfo.prevFullMoveClock = m_state.m_fullMoveClock;
+                unmakeInfo->capPiece = Piece::UNKNOWN_PIECE;
+                unmakeInfo->capColor = Color::UNKNOWN_COLOR;
+                unmakeInfo->capSquare = -1;
 
-                unmakeInfo.prevIsChecked = m_state.m_isChecked;
-                unmakeInfo.prevIsDoubleCheked = m_state.m_isDoubleChecked;
-                unmakeInfo.prevIsCheckmate = m_state.m_isCheckMate;
+                unmakeInfo->prevCastlingRights = m_state.m_castlingRights;
+                unmakeInfo->prevEpSquare = m_state.m_epSquare;
+                unmakeInfo->prevHalfMoveClock = m_state.m_halfMoveClock;
+                unmakeInfo->prevFullMoveClock = m_state.m_fullMoveClock;
 
-                unmakeInfo.prevPinnedBB = m_state.m_pinnedBB;
-                unmakeInfo.prevTargetsBB = m_state.m_targetsBB;
-                unmakeInfo.prevBlockersBB = m_state.m_blockersBB;
-                unmakeInfo.prevCheckersBB = m_state.m_checkersBB;
+                unmakeInfo->prevIsChecked = m_state.m_isChecked;
+                unmakeInfo->prevIsDoubleCheked = m_state.m_isDoubleChecked;
+                unmakeInfo->prevIsCheckmate = m_state.m_isCheckMate;
+
+                unmakeInfo->prevPinnedBB = m_state.m_pinnedBB;
+                unmakeInfo->prevTargetsBB = m_state.m_targetsBB;
+                unmakeInfo->prevBlockersBB = m_state.m_blockersBB;
+                unmakeInfo->prevCheckersBB = m_state.m_checkersBB;
             }
 
             Color enemyColor = m_state.getEnemyColor();
@@ -111,9 +259,9 @@ namespace engine::game
 
                 if constexpr (SAVE_STATE)
                 {
-                    unmakeInfo.capColor = enemyColor;
-                    unmakeInfo.capSquare = toSquare;
-                    unmakeInfo.capPiece = toRemove;
+                    unmakeInfo->capColor = enemyColor;
+                    unmakeInfo->capSquare = toSquare;
+                    unmakeInfo->capPiece = toRemove;
                 }
 
                 this->makeCapture(move, enemyColor, toRemove);
@@ -130,9 +278,9 @@ namespace engine::game
 
                 if constexpr (SAVE_STATE)
                 {
-                    unmakeInfo.capColor = enemyColor;
-                    unmakeInfo.capSquare = capSquare;
-                    unmakeInfo.capPiece = Piece::PAWN;
+                    unmakeInfo->capColor = enemyColor;
+                    unmakeInfo->capSquare = capSquare;
+                    unmakeInfo->capPiece = Piece::PAWN;
                 }
 
                 this->makeEnPassant(move, enemyColor, capSquare);
@@ -149,31 +297,36 @@ namespace engine::game
                 this->makePromotion(move);
             }
 
-            if constexpr (SAVE_STATE)
-            {
-                m_unmakeStack[m_stackSize] = unmakeInfo;
-                m_moveListStack[m_stackSize] = m_moveList;
-
-                m_stackSize++;
-            }
-
             this->update(move, enemyColor);
         }
 
         /**
-         * @brief Unmake a move(used in move simulation).
+         * @brief Load a position from FEN notation, and reset the game's history.
          *
-         * @param [in] move  : The move to unmake
+         * @param [in] fenNotation : FEN string
          */
-        void unmakeMove(const game::Move& move) noexcept;
+        void loadFen(const std::string& fenNotation);
 
-        board::State m_state;                      // Game's state
-        game::MoveList m_moveList;                 // Legal move lists of the current m_halfMoveClock
-        std::array<UnmakeInfo, 256> m_unmakeStack; // History of previous states to undo move efficiently
-        std::array<MoveList, 256> m_moveListStack; // History of the previous move lists
-        std::size_t m_stackSize = 0;               // Current size of m_unmakeStack
+        /**
+         * @brief Compute the Zobrist hash of the current position.
+         * The en passant file is only hashed if an en passant capture is legal,
+         * so the legal moves list must be up to date.
+         *
+         * @return uint64_t : the position's hash
+         */
+        uint64_t computeHash() const noexcept;
 
-      private:
+        /**
+         * @brief Count how many times the current position occurred in the game.
+         *
+         * @return std::size_t : number of occurrences, including the current one
+         */
+        std::size_t countRepetitions() const noexcept;
+
+        std::string m_startFen;              // FEN of the game's starting position
+        std::vector<game::Move> m_history;   // Moves played with playMove()
+        std::vector<uint64_t> m_hashHistory; // Hash of each position reached (index 0 = starting position)
+
         /**
          * @brief Make a capture.
          *

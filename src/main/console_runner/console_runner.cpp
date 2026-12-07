@@ -210,7 +210,7 @@ namespace console_runner
 
         // Print initial state
         ConsoleUI::RenderState(m_game.m_state);
-        Move lastMove;
+        bool canUndo = false;
 
         while (true)
         {
@@ -226,15 +226,15 @@ namespace console_runner
 
             if (userInput == "U" || userInput == "u")
             {
-                if (lastMove.isSet() == false)
+                if (canUndo == false)
                 {
                     std::println("Cannot undo more than 1 move OR if no move have been played");
                     continue;
                 }
                 else
                 {
-                    m_game.unmakeMove(lastMove);
-                    lastMove.setData(uint32_t{0});
+                    m_game.undoMove();
+                    canUndo = false;
 
                     ConsoleUI::RenderState(m_game.m_state);
                     std::println("Last move have been reversed");
@@ -279,19 +279,35 @@ namespace console_runner
                 move.value().setPromotionPiece(promotion.value());
             }
 
-            m_game.makeMove<true>(move.value());
-            lastMove = move.value();
-            m_game.m_moveList.generateAllMoves(m_game.m_state);
+            auto played = m_game.playMove(move.value());
+
+            if (!played)
+            {
+                LOG_ERROR(played.error());
+                std::println("{}", played.error());
+                continue;
+            }
+
+            canUndo = true;
 
             // Print new state
             ConsoleUI::RenderState(m_game.m_state);
 
-            if (m_game.m_state.m_isCheckMate)
+            GameStatus status = m_game.getStatus();
+
+            if (status == GameStatus::CHECKMATE)
             {
                 // The side to move is the one that got checkmated
                 Color winner = m_game.m_state.getEnemyColor();
                 LOG_INFO("{} team won the game.", utils::toString(winner));
                 std::println("{} team won the game !", utils::toString(winner));
+
+                return;
+            }
+            else if (status != GameStatus::ONGOING)
+            {
+                LOG_INFO("Game ended on a draw: {}", utils::toString(status));
+                std::println("Game ended on a draw ({})", utils::toString(status));
 
                 return;
             }
