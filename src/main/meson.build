@@ -12,6 +12,12 @@ if console == true
   main_deps += console_runner_dep
 endif
 
+# If we compile with -Dserver=true, compile the server_runner
+if server == true
+  subdir('server_runner/')
+  main_deps += server_runner_dep
+endif
+
 #- Chess Executable -#
 executable(
   'chess',

@@ -17,6 +17,10 @@
 #include "main/console_runner/console_runner.h"
 #include "main/options.h"
 
+#if defined(RUN_SERVER)
+#include "main/server_runner/server_runner.h"
+#endif
+
 /**
  * @brief Run the program according to the defined options
  *
@@ -36,7 +40,11 @@ static int run([[maybe_unused]] const options::Options& options)
         return 0;
     }
 
-#if defined(PLAY_CONSOLE)
+#if defined(RUN_SERVER)
+    server_runner::ServerRunner runner{options.address, options.port};
+    return runner.run();
+
+#elif defined(PLAY_CONSOLE)
     auto fen = options.fen;
 
     try
