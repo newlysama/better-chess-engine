@@ -16,6 +16,7 @@ A chess engine written in **C++23**, built around **bitboards** and **magic bitb
 - [Building](#building)
 - [Usage](#usage)
 - [How to play online](#how-to-play-online)
+- [Web interface](#web-interface)
 - [How to play in the console](#how-to-play-in-the-console)
 - [Tests](#tests)
 - [Performance](#performance)
@@ -76,6 +77,17 @@ A server mode (`-Dserver=true`) lets anyone play online, with **JSON over WebSoc
 
 The protocol is documented in [`docs/server-protocol.md`](docs/server-protocol.md).
 
+### 🎨 Web interface
+A web interface (`frontend/`, **React + TypeScript**, Vite, Tailwind CSS) to play online from a browser:
+- Create a game (choose your color) and share its code, its invitation link or its spectator link
+- Moves by click or drag and drop, legal moves highlighted, promotion piece picker
+- Move list in algebraic notation, history browsing (buttons or arrow keys), material balance
+- Draw offers and claims, resignation, end of game
+- Automatic reconnection: a reloaded tab gets its seat back
+- Works on desktop and mobile
+
+The server stays the single source of truth: the interface only plays the legal moves it sends. `chess.js` is only used for display (algebraic notation, past positions). See [Web interface](#web-interface).
+
 ### 🚀 Performance benchmark (perft)
 A benchmark mode runs the `perft` function (exhaustive count of reachable positions at a given depth) across 35 varied FEN positions, reporting nodes per second for each. The root-level computation is **parallelized with Intel oneTBB** to take advantage of multiple cores.
 
@@ -100,7 +112,6 @@ A GitHub Actions pipeline (`.github/workflows/build.yml`) automatically builds t
 
 ## What's not implemented yet
 
-- **Web interface**: online games are played from the console, or with a minimal development web client (`client/dev/`): the real web interface (TypeScript) is not written yet.
 - **Clocks**: games have no time control yet, and a disconnected player is never declared forfeit.
 - **AI / automated opponent**: no search algorithm (minimax, alpha-beta, MCTS, etc.) or position evaluation function exists yet. The engine produces legal moves but doesn't "choose" a move for you.
 
@@ -131,7 +142,11 @@ better-chess-engine/
 │   │   └── server_runner/   # Online server startup
 │   ├── ui/console/          # Board rendering in the console (ANSI + Unicode)
 │   └── utils/               # Various utility functions
-├── client/dev/                # Development web client (single HTML file)
+├── frontend/                  # Web interface (React + TypeScript, Vite)
+│   ├── src/protocol/          # Server messages, validated with zod
+│   ├── src/lib/               # Connection, display helpers, routing
+│   ├── src/components/        # Board, players, moves, actions...
+│   └── src/pages/             # Home and game pages
 ├── docs/                      # Online server protocol
 ├── tests/
 │   ├── engine/                # GoogleTest unit tests (engine)
@@ -157,6 +172,7 @@ The project targets **Linux** (tested on Ubuntu 24.04) and requires:
 | [GoogleTest](https://github.com/google/googletest) (`libgtest-dev`) | Required only for the `test` mode |
 | [nlohmann/json](https://github.com/nlohmann/json) (`nlohmann-json3-dev`) | JSON protocol, required for the `server` option and the `test` mode |
 | [Boost](https://www.boost.org/) ≥ 1.81 (`libboost-dev`, Asio / Beast) | WebSocket server, required only for the `server` option |
+| [Node.js](https://nodejs.org/) ≥ 20.19 and [pnpm](https://pnpm.io/) (through `corepack`) | Required only for the web interface |
 
 ---
 
@@ -187,17 +203,17 @@ No local toolchain needed. Every image is managed with **Docker Compose** (`dock
 | Service | Image | Description |
 |---|---|---|
 | `server` | `bce-server` (`Dockerfile.server`) | The online server, compiled in release and shipped alone in a small image (~90 MB), on port `8080` |
-| `client` | `nginx:alpine` | The development web client (`client/dev/`), on port `8000` |
+| `web` | `bce-web` (`frontend/Dockerfile`) | The web interface, served by nginx on port `8000`, which also proxies `/ws` to the server |
 | `builder` | `bce-builder` (`Dockerfile`) | The build environment (same packages as CI), with the repository mounted. `dev` profile: not started by `up` |
 
 ```bash
-docker compose up -d --build     # start the server and the web client
+docker compose up -d --build     # start the server and the web interface (http://localhost:8000)
 docker compose logs -f server    # follow the server's logs
 docker compose down              # stop everything
 docker compose --profile dev down --volumes --rmi all   # stop everything, and remove the images and the logs volume
 ```
 
-The ports can be changed with `SERVER_PORT` / `CLIENT_PORT` (e.g. `SERVER_PORT=9000 docker compose up -d`). The server's log files are kept in the `server-logs` volume.
+The ports can be changed with `SERVER_PORT` / `WEB_PORT` (e.g. `WEB_PORT=9000 docker compose up -d`). The server's log files are kept in the `server-logs` volume.
 
 To build or test anything inside the build environment:
 
@@ -310,7 +326,27 @@ The `--bench` mode runs a parallelized *perft* across 35 test positions and repo
 
 ## How to play online
 
-Two players (and any number of spectators) play through a server, each one from their own console.
+Two players (and any number of spectators) play through a server, each one from their browser (see [Web interface](#web-interface)) or their own console. Browser and console players can play against each other.
+
+The quickest way, with Docker only:
+
+```bash
+docker compose up -d --build
+```
+
+Then open http://localhost:8000, create a game and send the invitation link. The rest of this section is about playing from the console.
+
+**Where to connect, locally:**
+
+| To play from | Address | Needs |
+|---|---|---|
+| A browser (Docker) | http://localhost:8000 | `docker compose up -d --build` (or `docker compose up -d --build web` if the server already runs) |
+| A browser (development) | http://localhost:5173 | `pnpm dev` in `frontend/` (see [Web interface](#web-interface)) |
+| The console | `ws://localhost:8080` | `./build/src/main/chess --connect ws://localhost:8080` |
+
+> 💡 Port `8080` only speaks WebSocket: opening http://localhost:8080 in a browser gives a `404` (only http://localhost:8080/health answers `ok`). The browser goes through the web interface, which forwards `/ws` to the server.
+
+To try a game alone, open two browser tabs: each tab is a different player. Browser and console players can also play against each other.
 
 ### 1. Build the console + server binary
 
@@ -392,7 +428,42 @@ The server must listen on every network interface: `./build/src/main/chess --ser
 
 ### From a browser
 
-`client/dev/index.html` is a minimal development web client, waiting for the real web interface: open it directly in a browser, or start it with the server (`docker compose up -d --build`, then http://localhost:8000).
+See [Web interface](#web-interface). With Docker, other players only need a browser: they open `http://<your address>:8000`.
+
+---
+
+## Web interface
+
+The web interface lives in `frontend/`. It talks to the server through `/ws` on its own host: in development, Vite proxies it to the server; in production, nginx does (see `frontend/nginx.conf.template`).
+
+### Development
+
+Start a server (see [How to play online](#how-to-play-online)), then:
+
+```bash
+cd frontend
+corepack enable          # once, provides the pnpm version pinned in package.json
+pnpm install
+pnpm dev                 # http://localhost:5173, /ws proxied to ws://127.0.0.1:8080
+```
+
+To use another server: `CHESS_SERVER=ws://127.0.0.1:9000 pnpm dev`.
+
+| Command | Action |
+|---|---|
+| `pnpm dev` | Development server, with hot reload |
+| `pnpm build` | Type-check and build the static files in `dist/` |
+| `pnpm preview` | Serve `dist/` (with the same `/ws` proxy) |
+| `pnpm test` | Unit tests (Vitest) |
+| `pnpm lint` / `pnpm format` | ESLint / Prettier |
+
+### Production
+
+`docker compose up -d --build` builds the `bce-web` image (static files served by nginx) and starts it with the server. To serve `dist/` some other way, the web server must proxy `/ws` to the game server (WebSocket upgrade), and fall back to `index.html` for unknown paths (`/game/<code>` links). The server address can also be set at build time with `VITE_SERVER_URL=wss://example.com/ws pnpm build`.
+
+### Browser sessions
+
+The name is kept in the browser (`localStorage`). The session token is kept per tab (`sessionStorage`): a reloaded tab gets its seat back, while two tabs are two different players. If the same session is opened twice (a duplicated tab), the older tab offers to take it back.
 
 ---
 

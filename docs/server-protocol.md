@@ -4,7 +4,7 @@ The server (`-Dserver=true` build) speaks **JSON over WebSocket**. Every message
 
 The server is **authoritative**: it validates every action against the engine, and sends the full room state after every change. The client never has to compute the game itself.
 
-Besides the WebSocket upgrade, the server answers `GET /health` with `200 ok` (for monitoring / reverse proxies). Any other plain HTTP request gets a `404`.
+The WebSocket upgrade is accepted on any path: the web interface uses `/ws`, proxied to the server by its web server. Besides the WebSocket upgrade, the server answers `GET /health` with `200 ok` (for monitoring / reverse proxies). Any other plain HTTP request gets a `404`.
 
 ---
 
