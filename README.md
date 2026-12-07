@@ -65,6 +65,16 @@ A console mode (`-Dconsole=true`) renders the board with colored Unicode pieces 
 - Interactive prompt for the promotion piece
 - Automatic end of game on checkmate and automatic draws
 
+### 🌐 Online game server
+A server mode (`-Dserver=true`) lets anyone play online, with **JSON over WebSocket** (Boost.Beast):
+- Create a room and share its **invitation code**; the second player joins with it and the game starts
+- **Spectate** any game with the same code
+- Server-authoritative moves (UCI notation), resignation, draw offers and claims
+- Reconnection with a session token: a disconnected player keeps their seat
+- Inactive rooms are purged automatically, `GET /health` for monitoring
+
+The protocol is documented in [`docs/server-protocol.md`](docs/server-protocol.md).
+
 ### 🚀 Performance benchmark (perft)
 A benchmark mode runs the `perft` function (exhaustive count of reachable positions at a given depth) across 35 varied FEN positions, reporting nodes per second for each. The root-level computation is **parallelized with Intel oneTBB** to take advantage of multiple cores.
 
@@ -80,6 +90,8 @@ Tests cover:
 ### 📝 Logging (spdlog)
 The project uses **spdlog** for logging. In `debug`/`profile` mode, logs (trace level) are printed to the console; in `release`/`test` mode, only `warning`-level logs and above are kept, written to `logs/engine.log`.
 
+The online server has its own `server` logger (`SERVER_LOG_*` macros), filtered at runtime instead of compile time, so its `info` logs (connections, rooms, game results) are kept in `release` mode, where they go to stdout and to `logs/server.log` (5 rotating files of 10 MiB). Refused client actions and played moves are logged at `debug` level. Session tokens are never logged.
+
 ### 🔧 Continuous integration
 A GitHub Actions pipeline (`.github/workflows/build.yml`) automatically builds the project across every relevant combination of modes and options, and runs the test suite on every pull request.
 
@@ -87,7 +99,8 @@ A GitHub Actions pipeline (`.github/workflows/build.yml`) automatically builds t
 
 ## What's not implemented yet
 
-- **Multiplayer server mode**: not implemented and not currently planned in the build system.
+- **Web interface**: the server is ready, the web client (TypeScript) is not written yet.
+- **Clocks**: games have no time control yet, and a disconnected player is never declared forfeit.
 - **AI / automated opponent**: no search algorithm (minimax, alpha-beta, MCTS, etc.) or position evaluation function exists yet. The engine produces legal moves but doesn't "choose" a move for you.
 
 ---
@@ -105,15 +118,22 @@ better-chess-engine/
 │   │   ├── magics_generator/# Magic number generation
 │   │   └── benchmark/       # Parallelized perft benchmark (TBB)
 │   ├── logging/             # spdlog wrapper
+│   ├── server/
+│   │   ├── core/            # Rooms, lobby and JSON protocol (no network)
+│   │   └── network/         # WebSocket server (Boost.Beast)
 │   ├── main/
 │   │   ├── main.cpp         # Entry point, dispatch based on build mode
 │   │   ├── options.h        # CLI argument parsing
-│   │   └── console_runner/  # Console game loop
+│   │   ├── console_runner/  # Console game loop
+│   │   └── server_runner/   # Online server startup
 │   ├── ui/console/          # Board rendering in the console (ANSI + Unicode)
 │   └── utils/               # Various utility functions
-├── tests/engine/             # GoogleTest unit tests
+├── docs/                      # Online server protocol
+├── tests/
+│   ├── engine/                # GoogleTest unit tests (engine)
+│   └── server/                # GoogleTest unit tests (rooms, lobby)
 ├── meson.build                # Main build file
-├── meson_options.txt         # Build options (mode, console, generate_magics)
+├── meson_options.txt         # Build options (mode, console, server, generate_magics)
 └── requirements.txt           # Required system packages (spdlog, gtest, oneTBB)
 ```
 
@@ -131,6 +151,8 @@ The project targets **Linux** (tested on Ubuntu 24.04) and requires:
 | [Intel oneTBB](https://github.com/oneapi-src/oneTBB) (`libtbb-dev`) | Parallelizes the perft benchmark and the `generate_magics` mode |
 | [spdlog](https://github.com/gabime/spdlog) (`libspdlog-dev`) | Logging |
 | [GoogleTest](https://github.com/google/googletest) (`libgtest-dev`) | Required only for the `test` mode |
+| [nlohmann/json](https://github.com/nlohmann/json) (`nlohmann-json3-dev`) | JSON protocol, required for the `server` option and the `test` mode |
+| [Boost](https://www.boost.org/) ≥ 1.81 (`libboost-dev`, Asio / Beast) | WebSocket server, required only for the `server` option |
 
 ---
 
@@ -143,7 +165,8 @@ sudo apt-get update
 sudo apt-get install -y \
   meson ninja-build \
   clang-19 lld-19 g++-14 build-essential \
-  libspdlog-dev libgtest-dev libtbb-dev
+  libspdlog-dev libgtest-dev libtbb-dev \
+  nlohmann-json3-dev libboost-dev
 ```
 
 Then, to use Clang as the compiler (recommended, as done in CI):
@@ -183,9 +206,10 @@ The project uses **Meson**, with a "single-mode build" system: each executable i
 |---|---|---|
 | `-Dmode` | `debug` \| `profile` \| `release` \| `test` | Optimization and logging level |
 | `-Dconsole` | `true` \| `false` | Builds the console-playable game |
+| `-Dserver` | `true` \| `false` | Builds the online game server |
 | `-Dgenerate_magics` | `true` \| `false` | Builds the magic-number generation tool |
 
-> ⚠️ `generate_magics` is incompatible with `console` and with `test` mode: these are mutually exclusive builds.
+> ⚠️ `generate_magics`, `console`, `server` and the `test` mode are mutually exclusive builds.
 
 ### Example: build the console-playable game (release)
 
@@ -220,6 +244,7 @@ The options accepted by the `chess` executable depend on how it was built:
 |---|---|
 | *(none)*: start a game | `-Dconsole=true` builds |
 | `--fen <fen>` | `-Dconsole=true` builds |
+| `--address <ip>` (default `127.0.0.1`), `--port <port>` (default `8080`): start the server | `-Dserver=true` builds |
 | `--bench <depth>` | every build except `-Dgenerate_magics=true` |
 
 ```bash
@@ -232,6 +257,13 @@ The options accepted by the `chess` executable depend on how it was built:
 # Run the performance benchmark (perft) at a given depth (1 to 10), console build or not
 ./build/src/main/chess --bench 6
 ```
+
+```bash
+# Start the online server, reachable from other machines on port 9000 (server build)
+./build/src/main/chess --address 0.0.0.0 --port 9000
+```
+
+The server runs until `Ctrl+C` / `SIGTERM`. In production, put it behind a reverse proxy handling TLS (`wss://`).
 
 The benchmark doesn't need the console, so you can build a benchmark-only binary:
 
@@ -266,6 +298,7 @@ Build and run the test suite using the dedicated `test` mode:
 meson setup build-test -Dmode=test
 ninja -C build-test
 ./build-test/tests/test_engine
+./build-test/tests/test_server
 ```
 
 Or via Meson's built-in test command:
