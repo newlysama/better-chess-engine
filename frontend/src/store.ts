@@ -1,0 +1,258 @@
+/**
+ * Application state : connection, session, current room and route.
+ *
+ * Every game action is sent to the server, and the room is only updated from the
+ * server's answers : the server is the single source of truth.
+ */
+import { toast } from "sonner";
+import { create } from "zustand";
+
+import { Connection, defaultServerUrl, type ConnectionStatus } from "./lib/connection";
+import { parseRoute, routeToPath, type Route } from "./lib/route";
+import { loadName, loadToken, saveName, saveToken } from "./lib/storage";
+import {
+  GAME_ALREADY_STARTED,
+  SESSION_TAKEN_OVER,
+  type ClientMessage,
+  type Color,
+  type Role,
+  type RoomState,
+  type ServerMessage,
+} from "./protocol/messages";
+
+interface AppState {
+  status: ConnectionStatus;
+  welcomed: boolean; // The session is open (welcome received)
+  sessionTakenOver: boolean; // The session was resumed in another tab
+  name: string;
+  route: Route;
+  role: Role | null;
+  room: RoomState | null;
+  pendingJoin: { code: string; as: "player" | "spectator" } | null; // join_room sent, not answered yet
+  errorCount: number; // Number of errors received : a pending move is cancelled by an error
+
+  start: () => void;
+  takeOver: () => void;
+  setName: (name: string) => void;
+  navigate: (route: Route) => void;
+  createRoom: (color: Color | "random") => void;
+  joinRoom: (code: string, as: "player" | "spectator") => void;
+  leaveRoom: () => void;
+  play: (uci: string) => void;
+  resign: () => void;
+  offerDraw: () => void;
+  acceptDraw: () => void;
+  declineDraw: () => void;
+  claimDraw: () => void;
+}
+
+let connection: Connection | null = null;
+
+export const useStore = create<AppState>()((set, get) => {
+  /**
+   * Send a message, warning the user if the connection is down.
+   */
+  const send = (message: ClientMessage): boolean => {
+    if (!get().welcomed || !connection?.send(message)) {
+      toast.error("Not connected to the server");
+      return false;
+    }
+    return true;
+  };
+
+  /**
+   * Change the route, keeping the address bar in sync.
+   */
+  const setRoute = (route: Route, replace = false): void => {
+    const path = routeToPath(route);
+    if (path !== window.location.pathname + window.location.search) {
+      if (replace) {
+        window.history.replaceState(null, "", path);
+      } else {
+        window.history.pushState(null, "", path);
+      }
+    }
+    set({ route });
+  };
+
+  /**
+   * Join the room of the current route, if it isn't the current room already.
+   */
+  const joinRouteRoom = (): void => {
+    const { route, room, pendingJoin } = get();
+    if (route.page !== "game" || room?.code === route.code || pendingJoin?.code === route.code) {
+      return;
+    }
+    const as = route.watch ? "spectator" : "player";
+    set({ pendingJoin: { code: route.code, as } });
+    connection?.send({ type: "join_room", code: route.code, as });
+  };
+
+  const onMessage = (message: ServerMessage): void => {
+    switch (message.type) {
+      case "welcome":
+        saveToken(message.token);
+        set({ welcomed: true, name: message.name });
+        // If the session was in a room, room_joined follows : joining the same room again is harmless
+        joinRouteRoom();
+        break;
+
+      case "room_joined":
+        set({ role: message.role, pendingJoin: null });
+        // The room's state comes right after
+        setRoute({ page: "game", code: message.code, watch: message.role === "spectator" }, true);
+        break;
+
+      case "room_left":
+        set({ role: null, room: null });
+        if (get().route.page === "game") {
+          setRoute({ page: "home" });
+        }
+        break;
+
+      case "state":
+        if (get().role !== null) {
+          set({ room: message.room });
+        }
+        break;
+
+      case "error": {
+        const { pendingJoin } = get();
+        set({ errorCount: get().errorCount + 1 });
+
+        if (message.message === SESSION_TAKEN_OVER) {
+          set({ sessionTakenOver: true, welcomed: false });
+          connection?.stop();
+          return;
+        }
+
+        // An invitation link to a running game : watch it instead
+        if (pendingJoin?.as === "player" && message.message === GAME_ALREADY_STARTED) {
+          set({ pendingJoin: { code: pendingJoin.code, as: "spectator" } });
+          connection?.send({ type: "join_room", code: pendingJoin.code, as: "spectator" });
+          toast.info("This game has already started : you are watching it");
+          return;
+        }
+
+        if (pendingJoin) {
+          set({ pendingJoin: null });
+          if (get().route.page === "game" && get().room === null) {
+            setRoute({ page: "home" }, true);
+          }
+        }
+
+        toast.error(message.message);
+        break;
+      }
+    }
+  };
+
+  const openConnection = (): void => {
+    connection = new Connection(defaultServerUrl(), {
+      onOpen: () => {
+        const token = loadToken();
+        const name = get().name.trim();
+        connection?.send({ type: "hello", ...(token ? { token } : {}), ...(name ? { name } : {}) });
+      },
+      onMessage,
+      onStatus: (status) => {
+        set(status === "open" ? { status } : { status, welcomed: false, pendingJoin: null });
+      },
+    });
+    connection.start();
+  };
+
+  return {
+    status: "closed",
+    welcomed: false,
+    sessionTakenOver: false,
+    name: loadName(),
+    route: parseRoute(window.location.pathname, window.location.search),
+    role: null,
+    room: null,
+    pendingJoin: null,
+    errorCount: 0,
+
+    start: () => {
+      if (connection) {
+        return;
+      }
+
+      window.addEventListener("popstate", () => {
+        const route = parseRoute(window.location.pathname, window.location.search);
+        set({ route });
+        if (route.page === "game") {
+          joinRouteRoom();
+        }
+      });
+
+      // Reconnect right away when the page comes back (mobile tabs are often suspended)
+      document.addEventListener("visibilitychange", () => {
+        if (document.visibilityState === "visible") {
+          connection?.retryNow();
+        }
+      });
+
+      openConnection();
+    },
+
+    takeOver: () => {
+      set({ sessionTakenOver: false });
+      connection?.start();
+    },
+
+    setName: (name) => {
+      const trimmed = name.trim().slice(0, 24);
+      saveName(trimmed);
+      set({ name: trimmed });
+      // Update the session's name on the server
+      if (get().welcomed && trimmed) {
+        connection?.send({ type: "hello", token: loadToken() ?? undefined, name: trimmed });
+      }
+    },
+
+    navigate: (route) => {
+      setRoute(route);
+      if (route.page === "game") {
+        joinRouteRoom();
+      }
+    },
+
+    createRoom: (color) => {
+      send({ type: "create_room", color, opponent: "human" });
+    },
+
+    joinRoom: (code, as) => {
+      if (send({ type: "join_room", code, as })) {
+        set({ pendingJoin: { code, as } });
+      }
+    },
+
+    leaveRoom: () => {
+      if (get().room) {
+        send({ type: "leave_room" });
+      } else {
+        setRoute({ page: "home" });
+      }
+    },
+
+    play: (uci) => {
+      send({ type: "move", uci });
+    },
+    resign: () => {
+      send({ type: "resign" });
+    },
+    offerDraw: () => {
+      send({ type: "offer_draw" });
+    },
+    acceptDraw: () => {
+      send({ type: "accept_draw" });
+    },
+    declineDraw: () => {
+      send({ type: "decline_draw" });
+    },
+    claimDraw: () => {
+      send({ type: "claim_draw" });
+    },
+  };
+});
