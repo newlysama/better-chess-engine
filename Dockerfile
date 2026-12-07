@@ -1,5 +1,9 @@
 # Build environment for better-chess-engine.
 #
+# Also available through docker compose ("builder" service, "dev" profile):
+#
+#   HOST_UID=$(id -u) HOST_GID=$(id -g) docker compose run --rm builder
+#
 # This image only carries the toolchain (meson, ninja, clang-19, spdlog,
 # gtest, oneTBB, nlohmann-json, Boost). It does not bundle the source: mount the repo at
 # /workspace and build inside the container, so the host never needs any

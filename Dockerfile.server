@@ -1,0 +1,89 @@
+# Online game server image for better-chess-engine.
+#
+# Multi-stage build:
+#   1. "build" compiles the server (-Dmode=release -Dserver=true)
+#   2. the final image only carries the binary and its shared libraries,
+#      and runs it as a non-root user
+#
+# Usually managed through docker compose (see docker-compose.yml):
+#
+#   docker compose up -d --build server
+#
+# Or directly:
+#
+#   docker build -f Dockerfile.server -t bce-server .
+#   docker run --rm -p 8080:8080 bce-server
+#
+# The server listens on 0.0.0.0:8080 inside the container. Logs are printed
+# to stdout (docker logs) and written to /src/logs/server.log (the log path
+# is defined at compile time from the source directory, /src).
+#
+# Note: release builds use -march=native, so the image is tied to the CPU
+# family of the machine that built it.
+
+#------------------------------#
+#            BUILD             #
+#------------------------------#
+FROM ubuntu:24.04 AS build
+
+ENV DEBIAN_FRONTEND=noninteractive
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        meson \
+        ninja-build \
+        clang-19 \
+        lld-19 \
+        g++-14 \
+        build-essential \
+        libspdlog-dev \
+        libtbb-dev \
+        nlohmann-json3-dev \
+        libboost-dev \
+        pkg-config \
+    && rm -rf /var/lib/apt/lists/*
+
+ENV CC=clang-19
+ENV CXX=clang++-19
+
+WORKDIR /src
+
+# Only what the server build needs
+COPY meson.build meson_options.txt ./
+COPY src ./src
+
+RUN meson setup build -Dmode=release -Dserver=true \
+    && ninja -C build
+
+# Gather the binary's shared libraries (spdlog, fmt, tbb, libstdc++...), keeping their
+# names but resolving their directory (/lib is a symlink to /usr/lib on Ubuntu)
+RUN mkdir -p /runtime/app \
+    && cp build/src/main/chess /runtime/app/chess \
+    && for lib in $(ldd build/src/main/chess | awk '/=> \// { print $3 }'); do \
+           dir="/runtime$(readlink -f "$(dirname "$lib")")"; \
+           mkdir -p "$dir" && cp -L "$lib" "$dir/"; \
+       done
+
+#------------------------------#
+#           RUNTIME            #
+#------------------------------#
+FROM ubuntu:24.04
+
+COPY --from=build /runtime /
+
+# Non-root user, owning the logs directory
+RUN useradd --system --no-create-home --shell /usr/sbin/nologin chess \
+    && mkdir -p /src/logs \
+    && chown chess:chess /src/logs
+
+USER chess
+WORKDIR /app
+
+EXPOSE 8080
+
+# GET /health answers "ok" (bash only: no curl in the image)
+HEALTHCHECK --interval=30s --timeout=3s --start-period=5s --retries=3 \
+    CMD ["bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8080 && printf 'GET /health HTTP/1.0\\r\\n\\r\\n' >&3 && grep -q ok <&3"]
+
+# SIGTERM (docker stop) stops the server cleanly
+ENTRYPOINT ["/app/chess", "--server", "--address", "0.0.0.0"]
+CMD ["--port", "8080"]

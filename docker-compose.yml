@@ -1,0 +1,52 @@
+# Docker images of better-chess-engine.
+#
+#   docker compose up -d --build        # server (ws://localhost:8080) + web client (http://localhost:8000)
+#   docker compose logs -f server       # follow the server's logs
+#   docker compose down                 # stop everything
+#
+# The build environment (Dockerfile) is in the "dev" profile, so "up" doesn't start it:
+#
+#   HOST_UID=$(id -u) HOST_GID=$(id -g) docker compose run --rm builder
+#   HOST_UID=$(id -u) HOST_GID=$(id -g) docker compose run --rm builder bash -c "meson setup build -Dmode=test && ninja -C build && meson test -C build"
+
+name: better-chess-engine
+
+services:
+  # Online game server (Dockerfile.server)
+  server:
+    build:
+      context: .
+      dockerfile: Dockerfile.server
+    image: bce-server
+    ports:
+      - "${SERVER_PORT:-8080}:8080"
+    volumes:
+      - server-logs:/src/logs
+    restart: unless-stopped
+
+  # Web client, served as static files
+  client:
+    image: nginx:1.27-alpine
+    ports:
+      - "${CLIENT_PORT:-8000}:80"
+    volumes:
+      - ./client/dev:/usr/share/nginx/html:ro
+    depends_on:
+      - server
+    restart: unless-stopped
+
+  # Build environment (Dockerfile) : toolchain only, the repository is mounted
+  builder:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: bce-builder
+    profiles: ["dev"]
+    user: "${HOST_UID:-1000}:${HOST_GID:-1000}"
+    volumes:
+      - .:/workspace
+    stdin_open: true
+    tty: true
+
+volumes:
+  server-logs:
