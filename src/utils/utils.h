@@ -11,9 +11,11 @@
 #define UTILS_H_
 
 #include <algorithm>
+#include <string>
 #include <string_view>
 
 #include "engine/core/const.h"
+#include "engine/core/enums.h"
 #include "logging/logging.h"
 
 namespace utils
@@ -35,6 +37,22 @@ namespace utils
         }
 
         return iter->first;
+    }
+
+    /**
+     * @brief Retreives the lowercase algebraic notation of a square (used by FEN and UCI notations).
+     *
+     * @param [in] square : the index of the square within a Bitboard
+     * @return std::string : lowercase algebraic notation (ex: "e4"), or "-" if square is not valid
+     */
+    inline std::string squareToAlgebraic(const int square) noexcept
+    {
+        if (square < 0 || square > 63) [[unlikely]]
+        {
+            return "-";
+        }
+
+        return {static_cast<char>('a' + (square & 7)), static_cast<char>('1' + (square >> 3))};
     }
 
     /**
@@ -76,6 +94,55 @@ namespace utils
         default:
             return {Color::UNKNOWN_COLOR, Piece::UNKNOWN_PIECE};
         }
+    }
+
+    /**
+     * @brief Given a Color - Piece pair, return the char used in FEN notation to represent it.
+     *
+     * @param [in] color : color of the piece
+     * @param [in] piece : type of the piece
+     * @return char : uppercase for White, lowercase for Black, '?' if the pair is not valid
+     */
+    inline constexpr char pieceToFenChar(const engine::core::Color color, const engine::core::Piece piece) noexcept
+    {
+        using namespace engine::core;
+
+        char c;
+
+        switch (piece)
+        {
+        case Piece::PAWN:
+            c = 'p';
+            break;
+        case Piece::KNIGHT:
+            c = 'n';
+            break;
+        case Piece::BISHOP:
+            c = 'b';
+            break;
+        case Piece::ROOK:
+            c = 'r';
+            break;
+        case Piece::QUEEN:
+            c = 'q';
+            break;
+        case Piece::KING:
+            c = 'k';
+            break;
+        default:
+            return '?';
+        }
+
+        if (color == Color::WHITE)
+        {
+            return static_cast<char>(c - 'a' + 'A');
+        }
+        else if (color == Color::BLACK)
+        {
+            return c;
+        }
+
+        return '?';
     }
 } // namespace utils
 

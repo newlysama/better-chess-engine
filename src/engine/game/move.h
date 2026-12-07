@@ -13,10 +13,12 @@
 #include <bit>
 #include <cstdint>
 #include <print>
+#include <string>
 
 #include "engine/core/enums.h"
 #include "logging/logging.h"
 #include "utils/enums_to_string.h"
+#include "utils/utils.h"
 
 namespace engine::game
 {
@@ -220,6 +222,23 @@ namespace engine::game
         bool isPromotion() const noexcept
         {
             return (m_data >> 20) & 0x1;
+        }
+
+        /**
+         * @brief Export this move to UCI notation.
+         *
+         * @return std::string : the UCI string (ex: "e2e4", "e7e8q")
+         */
+        std::string toUci() const noexcept
+        {
+            std::string uci = utils::squareToAlgebraic(getFromSquare()) + utils::squareToAlgebraic(getToSquare());
+
+            if (isPromotion())
+            {
+                uci += utils::pieceToFenChar(core::Color::BLACK, getPromotionPiece());
+            }
+
+            return uci;
         }
 
         // clang-format off

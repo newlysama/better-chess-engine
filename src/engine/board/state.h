@@ -163,6 +163,13 @@ namespace engine::board
          */
         void computeEnemyTargetedSquares() noexcept;
 
+        /**
+         * @brief Export the current state to FEN notation.
+         *
+         * @return std::string : the FEN string
+         */
+        std::string toFen() const noexcept;
+
         /*****************************************
          *               ATTRIBUTES              *
          *****************************************/
