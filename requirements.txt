@@ -10,3 +10,9 @@ libgtest-dev
 
 # Intel oneTBB (perft benchmark + magic number generation)
 libtbb-dev
+
+# nlohmann/json (online server protocol, needed for -Dserver=true and -Dmode=test)
+nlohmann-json3-dev
+
+# Boost Asio / Beast (online server, only needed for -Dserver=true)
+libboost-dev

@@ -1,0 +1,701 @@
+<!DOCTYPE html>
+<!--
+    @file      index.html
+    @author    Thibault THOMAS
+    @copyright Copyright 2025 Better Chess Engine
+    @par       This project is released under the MIT License
+
+    @brief Development web client of the online server.
+
+    A single static file, without dependencies nor build step, to play on a running server
+    until the real TypeScript frontend exists. It implements docs/server-protocol.md.
+    Open it directly in a browser, or through docker compose (http://localhost:8000).
+-->
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Better Chess Engine</title>
+    <style>
+        :root {
+            --bg: #16181d;
+            --panel: #1f2229;
+            --border: #2e323c;
+            --text: #e6e8ee;
+            --muted: #9aa1b2;
+            --accent: #6aa5ff;
+            --danger: #ff6b6b;
+            --light-square: #e9dcc3;
+            --dark-square: #b08b64;
+            --size: min(78vh, 92vw, 640px);
+            --sq: calc(var(--size) / 8);
+        }
+
+        * { box-sizing: border-box; }
+
+        body {
+            margin: 0;
+            min-height: 100vh;
+            background: var(--bg);
+            color: var(--text);
+            font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+        }
+
+        header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 12px 20px;
+            border-bottom: 1px solid var(--border);
+        }
+
+        header h1 { margin: 0; font-size: 18px; font-weight: 600; }
+
+        #connection { color: var(--muted); font-size: 13px; }
+        #connection.online::before { content: "● "; color: #4cd07d; }
+        #connection.offline::before { content: "● "; color: var(--danger); }
+
+        main { padding: 24px 20px; display: flex; justify-content: center; }
+
+        .card {
+            background: var(--panel);
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            padding: 20px;
+        }
+
+        .form { width: min(420px, 100%); display: grid; gap: 14px; }
+        .form h2 { margin: 0 0 4px; font-size: 16px; }
+        .row { display: flex; gap: 8px; }
+        .row > * { flex: 1; }
+
+        label { display: grid; gap: 4px; color: var(--muted); font-size: 13px; }
+
+        input, select, button {
+            font: inherit;
+            color: var(--text);
+            background: var(--bg);
+            border: 1px solid var(--border);
+            border-radius: 6px;
+            padding: 8px 10px;
+        }
+
+        input:focus, select:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+
+        button { cursor: pointer; background: #2a2f3a; }
+        button:hover:not(:disabled) { border-color: var(--accent); }
+        button:disabled { opacity: .45; cursor: default; }
+        button.primary { background: var(--accent); border-color: var(--accent); color: #0b1220; font-weight: 600; }
+        button.danger { color: var(--danger); }
+
+        hr { border: 0; border-top: 1px solid var(--border); margin: 4px 0; width: 100%; }
+
+        #game { display: flex; gap: 20px; align-items: flex-start; flex-wrap: wrap; justify-content: center; }
+
+        #board {
+            display: grid;
+            grid-template-columns: repeat(8, var(--sq));
+            grid-template-rows: repeat(8, var(--sq));
+            border-radius: 6px;
+            overflow: hidden;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, .35);
+            user-select: none;
+        }
+
+        .square {
+            position: relative;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: calc(var(--sq) * .78);
+            line-height: 1;
+        }
+
+        .square.light { background: var(--light-square); }
+        .square.dark { background: var(--dark-square); }
+        .square.last::after { content: ""; position: absolute; inset: 0; background: rgba(255, 214, 10, .35); }
+        .square.selected::after { content: ""; position: absolute; inset: 0; background: rgba(106, 165, 255, .45); }
+        .square.check { background: radial-gradient(circle, #ff4d4d 0%, #e23b3b 40%, transparent 75%), var(--dark-square); }
+        .square.target::before {
+            content: "";
+            position: absolute;
+            width: 30%;
+            height: 30%;
+            border-radius: 50%;
+            background: rgba(20, 30, 50, .35);
+            z-index: 2;
+        }
+        .square.target.capture::before {
+            width: 92%;
+            height: 92%;
+            background: transparent;
+            border: calc(var(--sq) * .07) solid rgba(20, 30, 50, .35);
+        }
+        .square.clickable { cursor: pointer; }
+
+        .piece { position: relative; z-index: 1; font-variant-emoji: text; }
+        .piece.w { color: #fff; text-shadow: 0 0 2px #000, 0 0 1px #000, 0 2px 3px rgba(0, 0, 0, .5); }
+        .piece.b { color: #15171b; text-shadow: 0 0 1px rgba(255, 255, 255, .5), 0 2px 3px rgba(0, 0, 0, .4); }
+
+        .coord {
+            position: absolute;
+            font-size: calc(var(--sq) * .16);
+            font-weight: 600;
+            z-index: 3;
+            opacity: .8;
+        }
+        .coord.file { right: 4%; bottom: 2%; }
+        .coord.rank { left: 4%; top: 2%; }
+        .light .coord { color: var(--dark-square); }
+        .dark .coord { color: var(--light-square); }
+
+        aside { width: min(320px, 92vw); display: grid; gap: 14px; }
+
+        .code { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+        .code strong { font-size: 22px; letter-spacing: 3px; font-family: ui-monospace, monospace; }
+
+        .player { display: flex; justify-content: space-between; align-items: center; }
+        .player .name::before { content: "○ "; color: var(--muted); }
+        .player.connected .name::before { content: "● "; color: #4cd07d; }
+        .player .color { color: var(--muted); font-size: 13px; }
+        .player.to-move { font-weight: 600; }
+
+        #status { font-weight: 600; }
+        #status.over { color: var(--accent); }
+
+        .actions { display: flex; flex-wrap: wrap; gap: 8px; }
+        .actions button { flex: 1 1 auto; }
+
+        #moves {
+            max-height: 220px;
+            overflow-y: auto;
+            margin: 0;
+            padding: 0;
+            list-style: none;
+            font-family: ui-monospace, monospace;
+            font-size: 13px;
+            columns: 2;
+        }
+        #moves li { padding: 1px 0; color: var(--muted); }
+        #moves li span { color: var(--text); }
+
+        .muted { color: var(--muted); font-size: 13px; }
+
+        #toast {
+            position: fixed;
+            left: 50%;
+            bottom: 24px;
+            transform: translateX(-50%);
+            padding: 10px 16px;
+            border-radius: 8px;
+            background: #2a2f3a;
+            border: 1px solid var(--border);
+            opacity: 0;
+            transition: opacity .2s;
+            pointer-events: none;
+        }
+        #toast.visible { opacity: 1; }
+        #toast.error { border-color: var(--danger); }
+
+        dialog {
+            background: var(--panel);
+            color: var(--text);
+            border: 1px solid var(--border);
+            border-radius: 10px;
+        }
+        dialog::backdrop { background: rgba(0, 0, 0, .5); }
+        #promotion-pieces { display: flex; gap: 8px; margin-top: 10px; }
+        #promotion-pieces button { font-size: 40px; width: 64px; height: 64px; padding: 0; }
+
+        [hidden] { display: none !important; }
+    </style>
+</head>
+<body>
+    <header>
+        <h1>Better Chess Engine</h1>
+        <span id="connection" class="offline">Disconnected</span>
+    </header>
+
+    <main>
+        <!-- 1. Connection -->
+        <section id="connect-view" class="card form">
+            <h2>Connect to a server</h2>
+            <label>Server
+                <input id="server-url" placeholder="ws://localhost:8080">
+            </label>
+            <label>Your name
+                <input id="player-name" maxlength="24" placeholder="Anonymous">
+            </label>
+            <button id="connect-button" class="primary">Connect</button>
+        </section>
+
+        <!-- 2. Lobby -->
+        <section id="lobby-view" class="card form" hidden>
+            <h2>New game</h2>
+            <div class="row">
+                <select id="create-color" aria-label="Your color">
+                    <option value="random">Random color</option>
+                    <option value="white">White</option>
+                    <option value="black">Black</option>
+                </select>
+                <button id="create-button" class="primary">Create a game</button>
+            </div>
+            <hr>
+            <h2>Join with a code</h2>
+            <input id="join-code" maxlength="6" placeholder="ABC123" autocomplete="off"
+                   style="text-transform: uppercase; letter-spacing: 2px">
+            <div class="row">
+                <button id="join-button">Play</button>
+                <button id="spectate-button">Watch</button>
+            </div>
+            <hr>
+            <button id="disconnect-button">Disconnect</button>
+        </section>
+
+        <!-- 3. Game -->
+        <section id="game-view" hidden>
+            <div id="game">
+                <div id="board" aria-label="Chess board"></div>
+                <aside>
+                    <div class="card code">
+                        <div>
+                            <div class="muted">Invitation code</div>
+                            <strong id="room-code"></strong>
+                        </div>
+                        <button id="copy-button">Copy link</button>
+                    </div>
+
+                    <div class="card" style="display: grid; gap: 10px">
+                        <div id="player-top" class="player"><span class="name"></span><span class="color"></span></div>
+                        <div id="status"></div>
+                        <div id="player-bottom" class="player"><span class="name"></span><span class="color"></span></div>
+                        <div id="spectators" class="muted"></div>
+                    </div>
+
+                    <div class="card actions">
+                        <button id="resign-button" class="danger">Resign</button>
+                        <button id="offer-draw-button">Offer a draw</button>
+                        <button id="accept-draw-button" class="primary">Accept the draw</button>
+                        <button id="decline-draw-button">Decline</button>
+                        <button id="claim-draw-button">Claim a draw</button>
+                        <button id="leave-button">Leave</button>
+                    </div>
+
+                    <div class="card">
+                        <div class="muted" style="margin-bottom: 6px">Moves</div>
+                        <ol id="moves"></ol>
+                    </div>
+                </aside>
+            </div>
+        </section>
+    </main>
+
+    <dialog id="promotion-dialog">
+        <div>Promote to</div>
+        <div id="promotion-pieces"></div>
+    </dialog>
+
+    <div id="toast" role="status"></div>
+
+    <script>
+        "use strict";
+
+        /*----------------------------------------*
+         *                 STATE                  *
+         *----------------------------------------*/
+
+        const GLYPHS = { k: "♚", q: "♛", r: "♜", b: "♝", n: "♞", p: "♟" };
+        const REASONS = {
+            checkmate: "checkmate",
+            stalemate: "stalemate",
+            insufficient_material: "insufficient material",
+            fivefold_repetition: "fivefold repetition",
+            seventy_five_moves: "75-move rule",
+            threefold_repetition: "threefold repetition",
+            fifty_moves: "50-move rule",
+            resignation: "resignation",
+            agreement: "agreement",
+        };
+
+        // The session token is kept per tab (sessionStorage) : two tabs can play against each other
+        const TOKEN_KEY = "bce.token";
+
+        let socket = null;   // WebSocket, null when disconnected
+        let myName = "";     // Name confirmed by the server
+        let role = null;     // "white" | "black" | "spectator" | null
+        let room = null;     // Last received room state
+        let selected = null; // Selected square ("e2"), or null
+
+        const $ = (id) => document.getElementById(id);
+
+        /*----------------------------------------*
+         *               CONNECTION               *
+         *----------------------------------------*/
+
+        function defaultServerUrl() {
+            const host = location.hostname || "localhost";
+            return `${location.protocol === "https:" ? "wss" : "ws"}://${host}:8080`;
+        }
+
+        function connect() {
+            const url = $("server-url").value.trim() || defaultServerUrl();
+            const name = $("player-name").value.trim();
+
+            localStorage.setItem("bce.url", url);
+            localStorage.setItem("bce.name", name);
+
+            setConnection("Connecting…", false);
+            socket = new WebSocket(url);
+
+            socket.onopen = () => {
+                const hello = { type: "hello" };
+                const token = sessionStorage.getItem(TOKEN_KEY);
+                if (token) hello.token = token;
+                if (name) hello.name = name;
+                send(hello);
+            };
+
+            socket.onmessage = (event) => handleMessage(JSON.parse(event.data));
+
+            socket.onclose = () => {
+                if (socket === null) return;
+                socket = null;
+                role = null;
+                room = null;
+                setConnection("Disconnected", false);
+                showView("connect");
+                toast("Connection to the server lost", true);
+            };
+        }
+
+        function disconnect() {
+            const closing = socket;
+            socket = null;
+            role = null;
+            room = null;
+            if (closing) closing.close();
+            setConnection("Disconnected", false);
+            showView("connect");
+        }
+
+        function send(message) {
+            if (socket && socket.readyState === WebSocket.OPEN) {
+                socket.send(JSON.stringify(message));
+            }
+        }
+
+        function handleMessage(message) {
+            switch (message.type) {
+                case "welcome":
+                    sessionStorage.setItem(TOKEN_KEY, message.token);
+                    myName = message.name;
+                    setConnection(`Connected as ${myName}`, true);
+                    if (!role) showView("lobby");
+                    break;
+
+                case "room_joined":
+                    role = message.role;
+                    selected = null;
+                    history.replaceState(null, "", `#${message.code}`);
+                    showView("game");
+                    break;
+
+                case "room_left":
+                    role = null;
+                    room = null;
+                    history.replaceState(null, "", location.pathname + location.search);
+                    showView("lobby");
+                    break;
+
+                case "state":
+                    room = message.room;
+                    render();
+                    break;
+
+                case "error":
+                    toast(message.message, true);
+                    break;
+            }
+        }
+
+        /*----------------------------------------*
+         *                ACTIONS                 *
+         *----------------------------------------*/
+
+        function joinRoom(as) {
+            const code = $("join-code").value.trim().toUpperCase();
+            if (!code) return toast("Enter an invitation code", true);
+            send({ type: "join_room", code, as });
+        }
+
+        function onSquareClick(square) {
+            if (!isMyTurn()) return;
+
+            // Play the selected piece to this square
+            if (selected) {
+                const candidates = room.legalMoves.filter((uci) => uci.startsWith(selected + square));
+
+                if (candidates.length === 1) {
+                    send({ type: "move", uci: candidates[0] });
+                    selected = null;
+                    return render();
+                }
+
+                if (candidates.length > 1) {
+                    return askPromotion(selected + square);
+                }
+            }
+
+            // Select one of my pieces with legal moves
+            const movable = room.legalMoves.some((uci) => uci.startsWith(square));
+            selected = movable && selected !== square ? square : null;
+            render();
+        }
+
+        function askPromotion(fromTo) {
+            const dialog = $("promotion-dialog");
+            const pieces = $("promotion-pieces");
+            pieces.replaceChildren();
+
+            for (const piece of ["q", "r", "b", "n"]) {
+                const button = document.createElement("button");
+                button.innerHTML = `<span class="piece ${role === "white" ? "w" : "b"}">${GLYPHS[piece]}︎</span>`;
+                button.onclick = () => {
+                    dialog.close();
+                    send({ type: "move", uci: fromTo + piece });
+                    selected = null;
+                    render();
+                };
+                pieces.append(button);
+            }
+
+            dialog.showModal();
+        }
+
+        async function copyInviteLink() {
+            const link = `${location.origin}${location.pathname}#${room.code}`;
+            try {
+                await navigator.clipboard.writeText(location.protocol === "file:" ? room.code : link);
+                toast(location.protocol === "file:" ? "Code copied" : "Invitation link copied");
+            } catch {
+                toast(`Code: ${room.code}`);
+            }
+        }
+
+        /*----------------------------------------*
+         *               RENDERING                *
+         *----------------------------------------*/
+
+        function isPlayer() {
+            return role === "white" || role === "black";
+        }
+
+        function isMyTurn() {
+            return room && room.phase === "playing" && role === room.sideToMove;
+        }
+
+        function opponentOf(color) {
+            return color === "white" ? "black" : "white";
+        }
+
+        // FEN piece placement -> { "e1": "K", ... }
+        function parsePlacement(fen) {
+            const pieces = {};
+            const ranks = fen.split(" ")[0].split("/");
+
+            ranks.forEach((row, index) => {
+                const rank = 8 - index;
+                let file = 0;
+
+                for (const c of row) {
+                    if (/\d/.test(c)) {
+                        file += Number(c);
+                    } else {
+                        pieces["abcdefgh"[file] + rank] = c;
+                        file++;
+                    }
+                }
+            });
+
+            return pieces;
+        }
+
+        function renderBoard() {
+            const board = $("board");
+            const pieces = parsePlacement(room.fen);
+            const flipped = role === "black";
+            const lastMove = room.moves.length ? room.moves[room.moves.length - 1] : null;
+            const targets = selected
+                ? room.legalMoves.filter((uci) => uci.startsWith(selected)).map((uci) => uci.slice(2, 4))
+                : [];
+            const kingInCheck = room.check ? (room.sideToMove === "white" ? "K" : "k") : null;
+
+            board.replaceChildren();
+
+            for (let row = 0; row < 8; row++) {
+                for (let col = 0; col < 8; col++) {
+                    const rank = flipped ? row + 1 : 8 - row;
+                    const fileIndex = flipped ? 7 - col : col;
+                    const square = "abcdefgh"[fileIndex] + rank;
+                    const piece = pieces[square];
+
+                    const cell = document.createElement("div");
+                    cell.className = `square ${(fileIndex + rank) % 2 === 0 ? "light" : "dark"}`;
+                    cell.dataset.square = square;
+
+                    if (lastMove && (lastMove.startsWith(square) || lastMove.slice(2, 4) === square)) {
+                        cell.classList.add("last");
+                    }
+                    if (square === selected) cell.classList.add("selected");
+                    if (piece && piece === kingInCheck) cell.classList.add("check");
+                    if (targets.includes(square)) {
+                        cell.classList.add("target");
+                        if (piece) cell.classList.add("capture");
+                    }
+                    if (isMyTurn()) cell.classList.add("clickable");
+
+                    if (piece) {
+                        const span = document.createElement("span");
+                        const white = piece === piece.toUpperCase();
+                        span.className = `piece ${white ? "w" : "b"}`;
+                        span.textContent = GLYPHS[piece.toLowerCase()] + "︎";
+                        cell.append(span);
+                    }
+
+                    // Coordinates on the bottom row and left column
+                    if (row === 7) cell.insertAdjacentHTML("beforeend", `<span class="coord file">${square[0]}</span>`);
+                    if (col === 0) cell.insertAdjacentHTML("beforeend", `<span class="coord rank">${rank}</span>`);
+
+                    cell.onclick = () => onSquareClick(square);
+                    board.append(cell);
+                }
+            }
+        }
+
+        function renderPlayer(element, color) {
+            const player = room.players[color];
+            element.classList.toggle("connected", Boolean(player && player.connected));
+            element.classList.toggle("to-move", room.phase === "playing" && room.sideToMove === color);
+            element.querySelector(".name").textContent = player
+                ? player.name + (role === color ? " (you)" : "")
+                : "Waiting for a player…";
+            element.querySelector(".color").textContent = color === "white" ? "White" : "Black";
+        }
+
+        function statusText() {
+            if (room.phase === "waiting") {
+                return "Waiting for an opponent: share the invitation code";
+            }
+
+            if (room.phase === "finished") {
+                const reason = REASONS[room.result.reason] || room.result.reason;
+                if (!room.result.winner) return `Draw by ${reason}`;
+                const winner = room.result.winner === "white" ? "White" : "Black";
+                return `${winner} wins by ${reason}` + (isPlayer() ? (room.result.winner === role ? " — you win!" : " — you lose") : "");
+            }
+
+            const check = room.check ? " — check!" : "";
+            if (isMyTurn()) return `Your turn${check}`;
+            return `${room.sideToMove === "white" ? "White" : "Black"} to move${check}`;
+        }
+
+        function renderPanel() {
+            const bottomColor = role === "black" ? "black" : "white";
+
+            $("room-code").textContent = room.code;
+            renderPlayer($("player-bottom"), bottomColor);
+            renderPlayer($("player-top"), opponentOf(bottomColor));
+
+            const status = $("status");
+            status.textContent = statusText();
+            status.classList.toggle("over", room.phase === "finished");
+
+            $("spectators").textContent = role === "spectator"
+                ? `You are watching · ${room.spectators} spectator(s)`
+                : `${room.spectators} spectator(s)`;
+
+            const playing = isPlayer() && room.phase === "playing";
+            const opponentOffers = playing && room.drawOffer === opponentOf(role);
+
+            $("resign-button").hidden = !playing;
+            $("offer-draw-button").hidden = !playing || opponentOffers;
+            $("offer-draw-button").disabled = room.drawOffer === role;
+            $("offer-draw-button").textContent = room.drawOffer === role ? "Draw offered" : "Offer a draw";
+            $("accept-draw-button").hidden = !opponentOffers;
+            $("decline-draw-button").hidden = !opponentOffers;
+            $("claim-draw-button").hidden = !(playing && room.canClaimDraw);
+            $("leave-button").hidden = playing;
+
+            const moves = $("moves");
+            moves.replaceChildren();
+            for (let i = 0; i < room.moves.length; i += 2) {
+                const li = document.createElement("li");
+                li.innerHTML = `${i / 2 + 1}. <span>${room.moves[i]}</span> <span>${room.moves[i + 1] || ""}</span>`;
+                moves.append(li);
+            }
+            moves.scrollTop = moves.scrollHeight;
+        }
+
+        function render() {
+            if (!room) return;
+            renderBoard();
+            renderPanel();
+        }
+
+        /*----------------------------------------*
+         *                  UI                    *
+         *----------------------------------------*/
+
+        function showView(name) {
+            for (const view of ["connect", "lobby", "game"]) {
+                $(`${view}-view`).hidden = view !== name;
+            }
+        }
+
+        function setConnection(text, online) {
+            const element = $("connection");
+            element.textContent = text;
+            element.className = online ? "online" : "offline";
+        }
+
+        let toastTimer = null;
+        function toast(text, error = false) {
+            const element = $("toast");
+            element.textContent = text;
+            element.className = `visible${error ? " error" : ""}`;
+            clearTimeout(toastTimer);
+            toastTimer = setTimeout(() => (element.className = ""), 3000);
+        }
+
+        /*----------------------------------------*
+         *                 SETUP                  *
+         *----------------------------------------*/
+
+        $("server-url").value = localStorage.getItem("bce.url") || defaultServerUrl();
+        $("player-name").value = localStorage.getItem("bce.name") || "";
+
+        // An invitation link (#CODE) fills the code to join
+        if (/^#[A-Za-z0-9]{6}$/.test(location.hash)) {
+            $("join-code").value = location.hash.slice(1).toUpperCase();
+        }
+
+        $("connect-button").onclick = connect;
+        $("player-name").onkeydown = (event) => event.key === "Enter" && connect();
+        $("disconnect-button").onclick = disconnect;
+        $("create-button").onclick = () => send({ type: "create_room", color: $("create-color").value });
+        $("join-button").onclick = () => joinRoom("player");
+        $("spectate-button").onclick = () => joinRoom("spectator");
+        $("join-code").onkeydown = (event) => event.key === "Enter" && joinRoom("player");
+        $("copy-button").onclick = copyInviteLink;
+        $("resign-button").onclick = () => confirm("Resign this game?") && send({ type: "resign" });
+        $("offer-draw-button").onclick = () => send({ type: "offer_draw" });
+        $("accept-draw-button").onclick = () => send({ type: "accept_draw" });
+        $("decline-draw-button").onclick = () => send({ type: "decline_draw" });
+        $("claim-draw-button").onclick = () => send({ type: "claim_draw" });
+        $("leave-button").onclick = () => send({ type: "leave_room" });
+
+        // Back in the game after a page reload
+        if (sessionStorage.getItem(TOKEN_KEY)) connect();
+    </script>
+</body>
+</html>

@@ -1,0 +1,288 @@
+/**
+ * @file      room.h
+ * @author    Thibault THOMAS
+ * @copyright Copyright 2025 Better Chess Engine
+ * @par       This project is released under the MIT License
+ *
+ * @brief Online game room : seats, spectators, game rules and results.
+ */
+
+#ifndef ROOM_H_
+#define ROOM_H_
+
+#include <array>
+#include <expected>
+#include <optional>
+#include <set>
+#include <string>
+#include <string_view>
+
+#include "engine/core/enums.h"
+#include "engine/game/game.h"
+
+namespace server::core
+{
+    /**
+     * @enum  RoomPhase
+     * @brief Enum of a room's lifecycle phases.
+     */
+    enum class RoomPhase
+    {
+        WAITING = 0,  // Waiting for a second player
+        PLAYING = 1,  // Both seats are taken, the game is running
+        FINISHED = 2, // The game is over
+    };
+
+    /**
+     * @enum  EndReason
+     * @brief Enum of the reasons a game can end with.
+     */
+    enum class EndReason
+    {
+        NONE = 0,
+        CHECKMATE = 1,
+        STALEMATE = 2,
+        INSUFFICIENT_MATERIAL = 3,
+        FIVEFOLD_REPETITION = 4,
+        SEVENTY_FIVE_MOVES = 5,
+        THREEFOLD_REPETITION = 6, // Claimed by a player
+        FIFTY_MOVES = 7,          // Claimed by a player
+        RESIGNATION = 8,
+        AGREEMENT = 9,
+    };
+
+    /**
+     * @class Room
+     * @brief Holds an online game : the players' seats, the spectators, the game and its result.
+     *
+     * @details
+     * Players and spectators are identified by their session token. The room only enforces the
+     * game rules (whose turn it is, draw offers, results) : identities and connections are
+     * handled by the Lobby.
+     */
+    class Room
+    {
+      public:
+        /**
+         * @brief Constructor.
+         *
+         * @param [in] code : the room's invitation code
+         */
+        explicit Room(std::string code) noexcept;
+
+        /**
+         * @brief Default destructor.
+         */
+        ~Room() noexcept = default;
+
+        /*----------------------------------------*
+         *                 SEATS                  *
+         *----------------------------------------*/
+
+        /**
+         * @brief Seat a player. The game starts once both seats are taken.
+         *
+         * @param [in] token : the player's session token
+         * @param [in] color : the requested seat
+         * @return nothing / error message if the room is not waiting or the seat is taken
+         */
+        std::expected<void, std::string> takeSeat(const std::string& token, engine::core::Color color) noexcept;
+
+        /**
+         * @brief Free a player's seat. Only possible before the game starts.
+         *
+         * @param [in] token : the player's session token
+         * @return nothing / error message if the game started or the player has no seat
+         */
+        std::expected<void, std::string> releaseSeat(const std::string& token) noexcept;
+
+        /**
+         * @brief Get the first free seat, if any (White first).
+         *
+         * @return std::optional<Color> : the free seat
+         */
+        std::optional<engine::core::Color> getFreeSeat() const noexcept;
+
+        /**
+         * @brief Get the color of a seated player.
+         *
+         * @param [in] token : the player's session token
+         * @return std::optional<Color> : the player's color, or nothing if the player has no seat
+         */
+        std::optional<engine::core::Color> getColorOf(const std::string& token) const noexcept;
+
+        /**
+         * @brief Get the token of the player seated on a color.
+         *
+         * @param [in] color : the seat
+         * @return const std::optional<std::string>& : the player's token, or nothing if the seat is free
+         */
+        const std::optional<std::string>& getSeat(engine::core::Color color) const noexcept;
+
+        /*----------------------------------------*
+         *               SPECTATORS               *
+         *----------------------------------------*/
+
+        /**
+         * @brief Add a spectator. Seated players can't spectate their own room.
+         *
+         * @param [in] token : the spectator's session token
+         * @return nothing / error message if the player is seated in this room
+         */
+        std::expected<void, std::string> addSpectator(const std::string& token) noexcept;
+
+        /**
+         * @brief Remove a spectator.
+         *
+         * @param [in] token : the spectator's session token
+         * @return bool : whether the spectator was in the room
+         */
+        bool removeSpectator(const std::string& token) noexcept;
+
+        /**
+         * @brief Get the spectators' tokens.
+         *
+         * @return const std::set<std::string>& : the spectators
+         */
+        const std::set<std::string>& getSpectators() const noexcept;
+
+        /*----------------------------------------*
+         *                 ACTIONS                *
+         *----------------------------------------*/
+
+        /**
+         * @brief Play a move given in UCI notation, ending the game if needed.
+         * Cancels any pending draw offer.
+         *
+         * @param [in] token : the player's session token
+         * @param [in] uci   : the move in UCI notation
+         * @return nothing / error message if it is not the player's turn or the move is not legal
+         */
+        std::expected<void, std::string> playMove(const std::string& token, std::string_view uci) noexcept;
+
+        /**
+         * @brief Resign the game : the opponent wins.
+         *
+         * @param [in] token : the player's session token
+         * @return nothing / error message if the player can't resign
+         */
+        std::expected<void, std::string> resign(const std::string& token) noexcept;
+
+        /**
+         * @brief Offer a draw to the opponent. Offering while the opponent's offer is pending accepts it.
+         *
+         * @param [in] token : the player's session token
+         * @return nothing / error message if the player already has a pending offer
+         */
+        std::expected<void, std::string> offerDraw(const std::string& token) noexcept;
+
+        /**
+         * @brief Accept the opponent's draw offer.
+         *
+         * @param [in] token : the player's session token
+         * @return nothing / error message if the opponent has no pending offer
+         */
+        std::expected<void, std::string> acceptDraw(const std::string& token) noexcept;
+
+        /**
+         * @brief Decline the opponent's draw offer.
+         *
+         * @param [in] token : the player's session token
+         * @return nothing / error message if the opponent has no pending offer
+         */
+        std::expected<void, std::string> declineDraw(const std::string& token) noexcept;
+
+        /**
+         * @brief Claim a draw by threefold repetition or fifty moves rule.
+         *
+         * @param [in] token : the player's session token
+         * @return nothing / error message if no draw can be claimed
+         */
+        std::expected<void, std::string> claimDraw(const std::string& token) noexcept;
+
+        /*----------------------------------------*
+         *                GETTERS                 *
+         *----------------------------------------*/
+
+        inline const std::string& getCode() const noexcept
+        {
+            return m_code;
+        }
+
+        inline RoomPhase getPhase() const noexcept
+        {
+            return m_phase;
+        }
+
+        inline const engine::game::Game& getGame() const noexcept
+        {
+            return m_game;
+        }
+
+        inline const std::optional<engine::core::Color>& getDrawOffer() const noexcept
+        {
+            return m_drawOffer;
+        }
+
+        inline const std::optional<engine::core::Color>& getWinner() const noexcept
+        {
+            return m_winner;
+        }
+
+        inline EndReason getEndReason() const noexcept
+        {
+            return m_endReason;
+        }
+
+        /**
+         * @brief Check if a draw can currently be claimed.
+         *
+         * @return bool : whether threefold repetition or fifty moves rule applies
+         */
+        bool canClaimDraw() const noexcept;
+
+      private:
+        /**
+         * @brief Check that the game is running and that the token belongs to a seated player.
+         *
+         * @param [in] token : the player's session token
+         * @return the player's color / error message
+         */
+        std::expected<engine::core::Color, std::string> checkPlayer(const std::string& token) const noexcept;
+
+        /**
+         * @brief End the game.
+         *
+         * @param [in] winner : the winning color, or nothing for a draw
+         * @param [in] reason : why the game ended
+         */
+        void finish(std::optional<engine::core::Color> winner, EndReason reason) noexcept;
+
+        std::string m_code;                                                     // Invitation code
+        RoomPhase m_phase = RoomPhase::WAITING;                                 // Current phase
+        engine::game::Game m_game;                                              // The game
+        std::array<std::optional<std::string>, engine::core::N_COLORS> m_seats; // Players' tokens
+        std::set<std::string> m_spectators;                                     // Spectators' tokens
+        std::optional<engine::core::Color> m_drawOffer;                         // Color offering a draw
+        std::optional<engine::core::Color> m_winner;                            // Winner, nothing on a draw
+        EndReason m_endReason = EndReason::NONE;                                // Why the game ended
+    };
+
+    /**
+     * @brief Get the protocol name of a room phase.
+     */
+    std::string_view toString(RoomPhase phase) noexcept;
+
+    /**
+     * @brief Get the protocol name of an end reason.
+     */
+    std::string_view toString(EndReason reason) noexcept;
+
+    /**
+     * @brief Get the protocol name of a color ("white" / "black").
+     */
+    std::string_view colorToString(engine::core::Color color) noexcept;
+
+} // namespace server::core
+
+#endif // ROOM_H_
