@@ -21,6 +21,7 @@
 #include "engine/core/enums.h"
 #include "engine/game/game.h"
 #include "engine/game/move.h"
+#include "engine/game/search_stack.h"
 #include "utils/enums_to_string.h"
 #include "utils/utils.h"
 
@@ -120,58 +121,28 @@ namespace test
         }
     };
 
-    template <bool isRoot>
-    inline uint64_t perft(engine::game::Game& game, int depth, Counters& counters) noexcept
+    /**
+     * @brief Perft function counting leaves and special moves from a given state and depth.
+     *
+     * @param [in]      game     : Current state of the game
+     * @param [in]      stack    : Stack used to make / unmake the moves
+     * @param [in]      depth    : Current depth
+     * @param [in, out] counters : Special moves counters
+     *
+     * @return the number of leaves
+     */
+    inline uint64_t perft(engine::game::Game& game, engine::game::SearchStack& stack, int depth,
+                          Counters& counters) noexcept
     {
         if (depth == 0)
             return 1ULL;
 
         game.m_moveList.generateAllMoves(game.m_state);
 
-        if constexpr (isRoot)
-        {
-            // Local counters per thread
-            tbb::combinable<Counters> tlsCounters([] { return Counters{}; });
-
-            // Parallel reduce on each node
-            uint64_t nodes = tbb::parallel_reduce(
-                tbb::blocked_range<std::size_t>(0, game.m_moveList.size()), uint64_t{0},
-                [&](const tbb::blocked_range<std::size_t>& range, uint64_t local) -> uint64_t {
-                    // Local copy of game
-                    engine::game::Game localGame = game;
-                    Counters& localCounters = tlsCounters.local();
-
-                    for (std::size_t i = range.begin(); i != range.end(); ++i)
-                    {
-                        localGame.makeMove<true>(game.m_moveList[i]);
-                        localGame.m_moveList.generateAllMoves(localGame.m_state);
-
-                        if (depth == 1)
-                        {
-                            localCounters.increment(localGame, game.m_moveList[i]);
-                        }
-
-                        local += perft<false>(localGame, depth - 1, localCounters);
-
-                        localGame.unmakeMove(game.m_moveList[i]);
-                    }
-
-                    return local;
-                },
-
-                // Reduce
-                std::plus<uint64_t>());
-
-            // Combines the local counters
-            tlsCounters.combine_each([&](const Counters& c) { counters += c; });
-
-            return nodes;
-        }
-
         uint64_t nodes = 0;
         for (const engine::game::Move mv : game.m_moveList)
         {
-            game.makeMove<true>(mv);
+            stack.makeMove(game, mv);
             game.m_moveList.generateAllMoves(game.m_state);
 
             if (depth == 1)
@@ -179,10 +150,65 @@ namespace test
                 counters.increment(game, mv);
             }
 
-            nodes += perft<false>(game, depth - 1, counters);
+            nodes += perft(game, stack, depth - 1, counters);
 
-            game.unmakeMove(mv);
+            stack.unmakeMove(game, mv);
         }
+
+        return nodes;
+    }
+
+    /**
+     * @brief Root perft function, exploring each root move's branch in parallel.
+     *
+     * @param [in]      game     : Root state of the game
+     * @param [in]      depth    : Root depth
+     * @param [in, out] counters : Special moves counters
+     *
+     * @return the number of leaves
+     */
+    inline uint64_t parallelPerft(engine::game::Game& game, int depth, Counters& counters) noexcept
+    {
+        if (depth == 0)
+            return 1ULL;
+
+        game.m_moveList.generateAllMoves(game.m_state);
+
+        // Local counters per thread
+        tbb::combinable<Counters> tlsCounters([] { return Counters{}; });
+
+        // Parallel reduce on each node
+        uint64_t nodes = tbb::parallel_reduce(
+            tbb::blocked_range<std::size_t>(0, game.m_moveList.size()), uint64_t{0},
+            [&](const tbb::blocked_range<std::size_t>& range, uint64_t local) -> uint64_t {
+                // Local copies of game and stack
+                engine::game::Game localGame = game;
+                engine::game::SearchStack localStack;
+                Counters& localCounters = tlsCounters.local();
+
+                for (std::size_t i = range.begin(); i != range.end(); ++i)
+                {
+                    localStack.makeMove(localGame, game.m_moveList[i]);
+                    localGame.m_moveList.generateAllMoves(localGame.m_state);
+
+                    if (depth == 1)
+                    {
+                        localCounters.increment(localGame, game.m_moveList[i]);
+                    }
+
+                    local += perft(localGame, localStack, depth - 1, localCounters);
+
+                    localStack.unmakeMove(localGame, game.m_moveList[i]);
+                }
+
+                return local;
+            },
+
+            // Reduce
+            std::plus<uint64_t>());
+
+        // Combines the local counters
+        tlsCounters.combine_each([&](const Counters& c) { counters += c; });
 
         return nodes;
     }

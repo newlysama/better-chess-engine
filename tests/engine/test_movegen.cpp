@@ -603,7 +603,7 @@ namespace test
         for (const Move& move : moves)
         {
             ASSERT_TRUE(game.m_moveList.contains(move));
-            game.makeMove<true>(move);
+            game.makeMove(move);
             game.m_moveList.generateAllMoves(game.m_state);
         }
 

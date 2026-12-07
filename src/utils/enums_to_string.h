@@ -228,6 +228,30 @@ namespace utils
         return "UNKNOWN_CASTLING";
     }
 
+    inline constexpr std::string_view toString(engine::core::GameStatus v) noexcept
+    {
+        switch (v)
+        {
+        case engine::core::GameStatus::ONGOING:
+            return "ONGOING";
+        case engine::core::GameStatus::CHECKMATE:
+            return "CHECKMATE";
+        case engine::core::GameStatus::STALEMATE:
+            return "STALEMATE";
+        case engine::core::GameStatus::INSUFFICIENT_MATERIAL:
+            return "INSUFFICIENT_MATERIAL";
+        case engine::core::GameStatus::FIVEFOLD_REPETITION:
+            return "FIVEFOLD_REPETITION";
+        case engine::core::GameStatus::SEVENTY_FIVE_MOVES:
+            return "SEVENTY_FIVE_MOVES";
+        case engine::core::GameStatus::N_GAME_STATUS:
+            return "6";
+        case engine::core::GameStatus::UNKNOWN_GAME_STATUS:
+            return "UNKNOWN_GAME_STATUS";
+        }
+        return "UNKNOWN_GAME_STATUS";
+    }
+
 } // namespace utils
 
 #endif // ENUMS_TO_STRING_

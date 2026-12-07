@@ -9,8 +9,12 @@
 
 #include "engine/game/game.h"
 
+#include <algorithm>
+#include <bit>
 #include <exception>
+#include <format>
 
+#include "engine/board/zobrist.h"
 #include "utils/enums_to_string.h"
 #include "utils/utils.h"
 
@@ -23,14 +27,19 @@ namespace engine::game
     Game::Game() noexcept
         : m_state(State{})
         , m_moveList(MoveList{})
-        , m_unmakeStack{}
+        , m_startFen(START_FEN)
     {
         m_moveList.generateAllMoves(m_state);
+        m_hashHistory.push_back(this->computeHash());
     }
 
     Game::Game(const std::string& fenNotation)
         : m_moveList(MoveList{})
-        , m_unmakeStack{}
+    {
+        this->loadFen(fenNotation);
+    }
+
+    void Game::loadFen(const std::string& fenNotation)
     {
         std::array<std::string, 6> parts;
         std::string token;
@@ -49,6 +58,11 @@ namespace engine::game
         m_state = State{parts};
 
         m_moveList.generateAllMoves(m_state);
+
+        m_startFen = fenNotation;
+        m_history.clear();
+        m_hashHistory.clear();
+        m_hashHistory.push_back(this->computeHash());
     }
 
     void Game::makeCapture(const Move& move, const Color& enemyColor, const Piece& enemyPiece) noexcept
@@ -224,7 +238,7 @@ namespace engine::game
         m_state.m_sideToMove = enemyColor;
     }
 
-    void Game::unmakeMove(const game::Move& move) noexcept
+    void Game::unmakeMove(const game::Move& move, const UnmakeInfo& unmakeInfo) noexcept
     {
         LOG_INFO("Unmake move request: [From square: {}] - [To square: {}] - [Move type: {}] - [From piece: {}]",
                  utils::squareIndexToString(move.getFromSquare()), utils::squareIndexToString(move.getToSquare()),
@@ -232,9 +246,6 @@ namespace engine::game
 
         m_state.m_sideToMove = m_state.getEnemyColor();
 
-        m_stackSize--;
-
-        UnmakeInfo unmakeInfo = m_unmakeStack[m_stackSize];
         MoveType moveType = move.getMoveType();
 
         // Check promotion first because the original
@@ -273,7 +284,236 @@ namespace engine::game
         m_state.m_targetsBB = unmakeInfo.prevTargetsBB;
         m_state.m_checkersBB = unmakeInfo.prevCheckersBB;
         m_state.m_blockersBB = unmakeInfo.prevBlockersBB;
+    }
 
-        m_moveList = m_moveListStack[m_stackSize];
+    std::expected<void, std::string> Game::playMove(const Move& move) noexcept
+    {
+        GameStatus status = this->getStatus();
+        if (status != GameStatus::ONGOING)
+        {
+            return std::unexpected(std::format("Game is over: {}", utils::toString(status)));
+        }
+
+        if (!m_moveList.contains(move))
+        {
+            return std::unexpected(std::format("Move is not legal: {}", move.toUci()));
+        }
+
+        this->makeMove(move);
+        m_moveList.generateAllMoves(m_state);
+
+        m_history.push_back(move);
+        m_hashHistory.push_back(this->computeHash());
+
+        return std::expected<void, std::string>{};
+    }
+
+    std::expected<void, std::string> Game::playUciMove(std::string_view uci) noexcept
+    {
+        std::expected<Move, std::string> move = this->parseUciMove(uci);
+
+        if (!move)
+        {
+            return std::unexpected(move.error());
+        }
+
+        return this->playMove(move.value());
+    }
+
+    std::expected<Move, std::string> Game::parseUciMove(std::string_view uci) const noexcept
+    {
+        if (uci.size() != 4 && uci.size() != 5)
+        {
+            return std::unexpected(std::format("Invalid UCI move size: {}", uci.size()));
+        }
+
+        // Check that both squares exist
+        auto fromIt = SQUARE_INDEX.find(uci.substr(0, 2));
+        auto toIt = SQUARE_INDEX.find(uci.substr(2, 2));
+
+        if (fromIt == SQUARE_INDEX.end() || toIt == SQUARE_INDEX.end())
+        {
+            return std::unexpected(std::format("Invalid UCI move squares: {}", uci));
+        }
+
+        // Check the promotion piece, if any
+        Piece promotion = Piece::UNKNOWN_PIECE;
+        if (uci.size() == 5)
+        {
+            std::pair<Color, Piece> pair = utils::fenCharToPiece(uci[4]);
+
+            if (pair.first != Color::BLACK || pair.second == Piece::PAWN || pair.second == Piece::KING)
+            {
+                return std::unexpected(std::format("Invalid UCI promotion piece: {}", uci[4]));
+            }
+
+            promotion = pair.second;
+        }
+
+        for (const Move& move : m_moveList)
+        {
+            if (move.getFromSquare() != fromIt->second || move.getToSquare() != toIt->second)
+            {
+                continue;
+            }
+
+            if (move.isPromotion() != (promotion != Piece::UNKNOWN_PIECE))
+            {
+                return std::unexpected(move.isPromotion() ? std::format("Missing promotion piece: {}", uci)
+                                                          : std::format("Move is not a promotion: {}", uci));
+            }
+
+            if (!move.isPromotion() || move.getPromotionPiece() == promotion)
+            {
+                return move;
+            }
+        }
+
+        return std::unexpected(std::format("Move is not legal: {}", uci));
+    }
+
+    bool Game::undoMove() noexcept
+    {
+        if (m_history.empty())
+        {
+            return false;
+        }
+
+        std::vector<Move> moves = std::move(m_history);
+        moves.pop_back();
+
+        // The starting FEN was already parsed once, so it is valid
+        this->loadFen(m_startFen);
+
+        for (const Move& move : moves)
+        {
+            [[maybe_unused]] auto played = this->playMove(move);
+            assert(played.has_value());
+        }
+
+        LOG_INFO("Undid last move, {} moves replayed", moves.size());
+
+        return true;
+    }
+
+    GameStatus Game::getStatus() const noexcept
+    {
+        if (m_state.m_isCheckMate)
+        {
+            return GameStatus::CHECKMATE;
+        }
+
+        if (m_moveList.size() == 0)
+        {
+            return GameStatus::STALEMATE;
+        }
+
+        if (this->isInsufficientMaterial())
+        {
+            return GameStatus::INSUFFICIENT_MATERIAL;
+        }
+
+        if (this->countRepetitions() >= 5)
+        {
+            return GameStatus::FIVEFOLD_REPETITION;
+        }
+
+        if (m_state.m_halfMoveClock >= 150)
+        {
+            return GameStatus::SEVENTY_FIVE_MOVES;
+        }
+
+        return GameStatus::ONGOING;
+    }
+
+    bool Game::isThreefoldRepetition() const noexcept
+    {
+        return this->countRepetitions() >= 3;
+    }
+
+    bool Game::isFiftyMovesRule() const noexcept
+    {
+        return m_state.m_halfMoveClock >= 100;
+    }
+
+    bool Game::isInsufficientMaterial() const noexcept
+    {
+        // Squares a1, c1, ..., b2, d2, ...
+        constexpr uint64_t DARK_SQUARES = 0xAA55'AA55'AA55'AA55ULL;
+
+        const PiecesBitboards& bb = m_state.m_piecesBB;
+        uint64_t knights = 0ULL;
+        uint64_t bishops = 0ULL;
+
+        for (Color color : {Color::WHITE, Color::BLACK})
+        {
+            // Pawns, rooks and queens can always lead to a checkmate
+            if ((bb[color][Piece::PAWN].m_data | bb[color][Piece::ROOK].m_data | bb[color][Piece::QUEEN].m_data) != 0)
+            {
+                return false;
+            }
+
+            knights |= bb[color][Piece::KNIGHT].m_data;
+            bishops |= bb[color][Piece::BISHOP].m_data;
+        }
+
+        // K vs K, or K + minor piece vs K
+        if (std::popcount(knights | bishops) <= 1)
+        {
+            return true;
+        }
+
+        // Only bishops, all on squares of the same color
+        return knights == 0ULL && ((bishops & DARK_SQUARES) == 0ULL || (bishops & ~DARK_SQUARES) == 0ULL);
+    }
+
+    uint64_t Game::computeHash() const noexcept
+    {
+        const zobrist::Keys& keys = zobrist::KEYS;
+        uint64_t hash = 0ULL;
+
+        for (Color color : {Color::WHITE, Color::BLACK})
+        {
+            for (int piece = Piece::PAWN; piece < Piece::N_PIECES; piece++)
+            {
+                uint64_t pieces = m_state.m_piecesBB[color][piece].m_data;
+
+                while (pieces)
+                {
+                    hash ^= keys.pieces[color][piece][std::countr_zero(pieces)];
+                    pieces &= pieces - 1;
+                }
+            }
+        }
+
+        if (m_state.m_sideToMove == Color::BLACK)
+        {
+            hash ^= keys.side;
+        }
+
+        hash ^= keys.castling[m_state.m_castlingRights & 0xF];
+
+        // Positions only differ by their en passant square if the capture is actually possible
+        for (const Move& move : m_moveList)
+        {
+            if (move.getMoveType() == MoveType::EN_PASSANT)
+            {
+                hash ^= keys.epFile[State::getFileIndex(m_state.m_epSquare)];
+                break;
+            }
+        }
+
+        return hash;
+    }
+
+    std::size_t Game::countRepetitions() const noexcept
+    {
+        // Positions can't repeat across a capture or a pawn move,
+        // so only look at the last m_halfMoveClock positions
+        const std::size_t window = std::min<std::size_t>(m_state.m_halfMoveClock + 1, m_hashHistory.size());
+        const uint64_t current = m_hashHistory.back();
+
+        return static_cast<std::size_t>(
+            std::count(m_hashHistory.end() - static_cast<std::ptrdiff_t>(window), m_hashHistory.end(), current));
     }
 } // namespace engine::game

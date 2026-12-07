@@ -15,6 +15,7 @@
 
 #include "engine/game/game.h"
 #include "engine/game/move_list.h"
+#include "engine/game/search_stack.h"
 
 namespace engine::benchmark
 {
@@ -64,13 +65,12 @@ namespace engine::benchmark
      * @brief Simple perft function counting leaves from a given state and depth.
      *
      * @param [in] game  : Current state of the game
+     * @param [in] stack : Stack used to make / unmake the moves
      * @param [in] depth : Current depth
-     * @tparam isRoot    : Is the current depth the root depth
      *
      * @return : the number of leaves
      */
-    template <bool isRoot>
-    inline uint64_t perft(engine::game::Game& game, int depth) noexcept
+    inline uint64_t perft(engine::game::Game& game, engine::game::SearchStack& stack, int depth) noexcept
     {
         if (depth == 0)
             return 1ULL;
@@ -80,44 +80,56 @@ namespace engine::benchmark
         if (depth == 1)
             return game.m_moveList.size();
 
-        // If we are at first exection, multi-task the each branch
-        if constexpr (isRoot)
-        {
-            // Parallel reduce on each node
-            uint64_t nodes = tbb::parallel_reduce(
-                tbb::blocked_range<std::size_t>(0, game.m_moveList.size()), uint64_t{0},
-                [&](const tbb::blocked_range<std::size_t>& range, uint64_t local) -> uint64_t {
-                    // Local copy of game
-                    engine::game::Game localGame = game;
-
-                    for (std::size_t i = range.begin(); i != range.end(); ++i)
-                    {
-                        localGame.makeMove<true>(game.m_moveList[i]);
-
-                        localGame.m_moveList.generateAllMoves(localGame.m_state);
-                        local += perft<false>(localGame, depth - 1);
-
-                        localGame.unmakeMove(game.m_moveList[i]);
-                    }
-
-                    return local;
-                },
-                // Reduce
-                std::plus<uint64_t>());
-
-            return nodes;
-        }
-
         uint64_t nodes = 0;
         for (const engine::game::Move mv : game.m_moveList)
         {
-            game.makeMove<true>(mv);
+            stack.makeMove(game, mv);
             game.m_moveList.generateAllMoves(game.m_state);
-            nodes += perft<false>(game, depth - 1);
-            game.unmakeMove(mv);
+            nodes += perft(game, stack, depth - 1);
+            stack.unmakeMove(game, mv);
         }
 
         return nodes;
+    }
+
+    /**
+     * @brief Root perft function, exploring each root move's branch in parallel.
+     *
+     * @param [in] game  : Root state of the game
+     * @param [in] depth : Root depth
+     *
+     * @return : the number of leaves
+     */
+    inline uint64_t parallelPerft(engine::game::Game& game, int depth) noexcept
+    {
+        if (depth == 0)
+            return 1ULL;
+
+        game.m_moveList.generateAllMoves(game.m_state);
+
+        if (depth == 1)
+            return game.m_moveList.size();
+
+        // Parallel reduce on each node
+        return tbb::parallel_reduce(
+            tbb::blocked_range<std::size_t>(0, game.m_moveList.size()), uint64_t{0},
+            [&](const tbb::blocked_range<std::size_t>& range, uint64_t local) -> uint64_t {
+                // Local copies of game and stack
+                engine::game::Game localGame = game;
+                engine::game::SearchStack localStack;
+
+                for (std::size_t i = range.begin(); i != range.end(); ++i)
+                {
+                    localStack.makeMove(localGame, game.m_moveList[i]);
+                    localGame.m_moveList.generateAllMoves(localGame.m_state);
+                    local += perft(localGame, localStack, depth - 1);
+                    localStack.unmakeMove(localGame, game.m_moveList[i]);
+                }
+
+                return local;
+            },
+            // Reduce
+            std::plus<uint64_t>());
     }
 
     /**
@@ -195,7 +207,7 @@ namespace engine::benchmark
             engine::game::Game game{BenchmarkFEN[i]};
             const auto t0 = Clock::now();
 
-            nodes = perft<true>(game, depth);
+            nodes = parallelPerft(game, depth);
 
             const auto t1 = Clock::now();
             const auto micros = std::chrono::duration_cast<std::chrono::microseconds>(t1 - t0).count();

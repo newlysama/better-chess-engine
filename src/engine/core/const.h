@@ -15,6 +15,11 @@
 
 namespace engine::core
 {
+    /**
+     * @brief FEN notation of the standard starting position
+     */
+    inline constexpr std::string_view START_FEN = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
+
     // clang-format off
     /**
      * @brief Mapping string squares to square index values
