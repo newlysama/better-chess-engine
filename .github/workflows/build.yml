@@ -2,7 +2,7 @@ name: better-chess-ci
 
 on:
   pull_request:
-    branches: [ main ]
+    branches: [ main, dev ]
 
 jobs:
   build:
