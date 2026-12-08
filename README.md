@@ -17,6 +17,7 @@ A chess engine written in **C++23**, built around **bitboards** and **magic bitb
 - [Usage](#usage)
 - [How to play online](#how-to-play-online)
 - [Web interface](#web-interface)
+- [Deployment](#deployment)
 - [How to play in the console](#how-to-play-in-the-console)
 - [Tests](#tests)
 - [Performance](#performance)
@@ -151,6 +152,12 @@ better-chess-engine/
 ├── tests/
 │   ├── engine/                # GoogleTest unit tests (engine)
 │   └── server/                # GoogleTest unit tests (rooms, lobby)
+├── Dockerfile                 # Build environment image
+├── Dockerfile.server          # Game server image
+├── docker-compose.yml         # Server, web interface and build environment
+├── docker-compose.prod.yml    # Production: Caddy (HTTPS) in front (see Deployment)
+├── Caddyfile                  # Caddy configuration
+├── .env.example               # Production settings, to copy to .env
 ├── meson.build                # Main build file
 ├── meson_options.txt         # Build options (mode, console, server, generate_magics)
 └── requirements.txt           # Required system packages (spdlog, gtest, oneTBB)
@@ -459,11 +466,89 @@ To use another server: `CHESS_SERVER=ws://127.0.0.1:9000 pnpm dev`.
 
 ### Production
 
-`docker compose up -d --build` builds the `bce-web` image (static files served by nginx) and starts it with the server. To serve `dist/` some other way, the web server must proxy `/ws` to the game server (WebSocket upgrade), and fall back to `index.html` for unknown paths (`/game/<code>` links). The server address can also be set at build time with `VITE_SERVER_URL=wss://example.com/ws pnpm build`.
+`docker compose up -d --build` builds the `bce-web` image (static files served by nginx) and starts it with the server. To put it online with HTTPS, see [Deployment](#deployment). To serve `dist/` some other way, the web server must proxy `/ws` to the game server (WebSocket upgrade), and fall back to `index.html` for unknown paths (`/game/<code>` links). The server address can also be set at build time with `VITE_SERVER_URL=wss://example.com/ws pnpm build`.
 
 ### Browser sessions
 
 The name is kept in the browser (`localStorage`). The session token is kept per tab (`sessionStorage`): a reloaded tab gets its seat back, while two tabs are two different players. If the same session is opened twice (a duplicated tab), the older tab offers to take it back.
+
+---
+
+## Deployment
+
+To put the game online on a server (a VPS), with HTTPS. Everything runs in Docker: the server only needs Docker and git.
+
+```
+Internet ──443──> caddy (HTTPS, Let's Encrypt certificates)
+                    └──> web (nginx: web interface, /ws)
+                              └──> server (game server, port 8080, internal)
+```
+
+| File | Role |
+|---|---|
+| `docker-compose.prod.yml` | Adds `caddy` on top of `docker-compose.yml`, and stops publishing the ports of `server` and `web`: only ports `80` and `443` are reachable |
+| `Caddyfile` | HTTPS for `DOMAIN` (certificates obtained and renewed automatically), compression and security headers |
+| `.env.example` | Settings to copy to `.env`: the domain, and the compose files to use |
+| `frontend/nginx.conf.template` | Per address limits on `/ws` (20 WebSockets at once, 1 new one per second with bursts of 20, `429` beyond), and origin check (`403` for a page of another site) |
+
+### 1. Requirements
+
+- A Linux server (Debian 13 or 12, Ubuntu...) with **2 GB of RAM**, or swap: the game server is compiled on the machine itself.
+- A **domain name** whose DNS record (`A`, and `AAAA` for IPv6) points to the server's address. It must be active before the first start, for Caddy to get the certificate.
+
+### 2. Prepare the server
+
+```bash
+sudo apt update && sudo apt upgrade -y
+sudo apt install -y git ufw
+curl -fsSL https://get.docker.com | sudo sh
+sudo usermod -aG docker $USER            # use docker without sudo (log in again afterwards)
+sudo ufw allow OpenSSH && sudo ufw allow 80 && sudo ufw allow 443 && sudo ufw enable
+```
+
+> ⚠️ Docker bypasses `ufw` for the ports it publishes: that's why the production configuration only publishes Caddy's ports.
+
+With less than 2 GB of RAM, add swap:
+
+```bash
+sudo fallocate -l 2G /swapfile && sudo chmod 600 /swapfile && sudo mkswap /swapfile && sudo swapon /swapfile
+echo '/swapfile none swap sw 0 0' | sudo tee -a /etc/fstab
+```
+
+### 3. Deploy
+
+```bash
+git clone https://github.com/newlysama/better-chess-engine.git
+cd better-chess-engine
+cp .env.example .env
+nano .env                                # set DOMAIN
+docker compose up -d --build             # .env selects the production configuration
+```
+
+The first build takes several minutes (the game server is compiled with `-march=native`, for the server's CPU).
+
+### 4. Check
+
+- `https://<DOMAIN>` opens, with a valid certificate. `http://` redirects to `https://`.
+- `docker compose ps`: `server` is `healthy`.
+- `docker compose logs -f server caddy`: connections, certificate issuance.
+- From another machine, port `8080` must **not** answer.
+
+### 5. Update
+
+```bash
+cd better-chess-engine
+git pull
+docker compose up -d --build
+```
+
+> ⚠️ Games are kept in memory: restarting the server ends the running games.
+
+### Notes
+
+- The certificates are kept in the `caddy-data` volume: don't remove it (`down --volumes`) on the server, Let's Encrypt limits the number of certificates issued per domain.
+- The console client only supports `ws://` (no TLS): it can't connect to a deployed server, whose WebSocket is only reachable in `wss://` through Caddy.
+- To try the production configuration locally: `DOMAIN=localhost HTTP_PORT=8081 HTTPS_PORT=8443 docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build`, then https://localhost:8443 (Caddy's local certificate authority: the browser warns about it).
 
 ---
 
