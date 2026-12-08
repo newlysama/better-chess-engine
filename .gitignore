@@ -8,3 +8,6 @@ builddir/
 
 # Logs
 logs/
+
+# Local settings (docker compose)
+.env
