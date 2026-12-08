@@ -1,8 +1,10 @@
 # ♟️ Better Chess Engine
 
-A chess engine written in **C++23**, built around **bitboards** and **magic bitboards** for fast, rigorously tested legal move generation (validated via *perft*). The project includes a playable console interface, a parallelized benchmark suite, and a comprehensive test suite.
+A chess engine written in **C++23**, built around **bitboards** and **magic bitboards** for fast, rigorously tested legal move generation (validated via *perft*), and the online game built on top of it: a WebSocket game server, a web interface (React + TypeScript) and a console client. The project also includes a parallelized benchmark suite and a comprehensive test suite.
 
-> ⚠️ **Before you start**: this repository is a **rules and move-generation engine**, not (yet) an artificial intelligence. There is no evaluation function and no search algorithm (minimax / alpha-beta): you can play two human players locally, in the console.
+> ♟️ **Play now: [better-than-chess.pro](https://better-than-chess.pro)**: create a game, send the invitation link to a friend, and play. No account needed.
+
+> ⚠️ **Before you start**: this repository is a **rules and move-generation engine**, not (yet) an artificial intelligence. There is no evaluation function and no search algorithm (minimax / alpha-beta): games are played between two humans, online (in a browser or the console) or locally, in the console.
 
 ---
 
@@ -18,6 +20,7 @@ A chess engine written in **C++23**, built around **bitboards** and **magic bitb
 - [How to play online](#how-to-play-online)
 - [Web interface](#web-interface)
 - [Deployment](#deployment)
+- [Branches and releases](#branches-and-releases)
 - [How to play in the console](#how-to-play-in-the-console)
 - [Tests](#tests)
 - [Performance](#performance)
@@ -67,9 +70,10 @@ A console mode (`-Dconsole=true`) renders the board with colored Unicode pieces 
 - Offer a draw after the 50-move rule (`draw`)
 - Interactive prompt for the promotion piece
 - Automatic end of game on checkmate and automatic draws
+- Online games, against browser or console players (`--connect`, see [How to play online](#how-to-play-online))
 
 ### 🌐 Online game server
-A server mode (`-Dserver=true`) lets anyone play online, with **JSON over WebSocket** (Boost.Beast), from the console (`--connect`, see [How to play online](#how-to-play-online)) or any WebSocket client:
+A server mode (`-Dserver=true`) lets anyone play online, with **JSON over WebSocket** (Boost.Beast), from the [web interface](#web-interface), the console (`--connect`, see [How to play online](#how-to-play-online)) or any WebSocket client:
 - Create a room and share its **invitation code**; the second player joins with it and the game starts
 - **Spectate** any game with the same code
 - Server-authoritative moves (UCI notation), resignation, draw offers and claims
@@ -92,8 +96,8 @@ The server stays the single source of truth: the interface only plays the legal 
 ### 🚀 Performance benchmark (perft)
 A benchmark mode runs the `perft` function (exhaustive count of reachable positions at a given depth) across 35 varied FEN positions, reporting nodes per second for each. The root-level computation is **parallelized with Intel oneTBB** to take advantage of multiple cores.
 
-### 🧪 Test suite (GoogleTest)
-Tests cover:
+### 🧪 Test suites
+Engine tests (GoogleTest, `test_engine`) cover:
 - FEN parsing (`test_fen_constructor.cpp`) and export (`test_fen_export.cpp`)
 - Make/unmake symmetry through the search stack (`test_make_unmake.cpp`)
 - UCI move notation (`test_uci.cpp`)
@@ -101,19 +105,26 @@ Tests cover:
 - Move generation (`test_movegen.cpp`)
 - Perft-based validation with detailed per-move-type counters — captures, castles, en passant, promotions, checks (`test_perft.cpp`)
 
+Server tests (GoogleTest, `test_server`) cover the rooms (seats, moves, draws, resignation: `test_room.cpp`) and the lobby (the whole JSON protocol, reconnection, purge: `test_lobby.cpp`), without any network.
+
+Web interface tests (Vitest, `pnpm test`) cover the parsing of the server's messages, the display helpers (algebraic notation, material balance) and the routes.
+
 ### 📝 Logging (spdlog)
 The project uses **spdlog** for logging. In `debug`/`profile` mode, logs (trace level) are printed to the console; in `release`/`test` mode, only `warning`-level logs and above are kept, written to `logs/engine.log`.
 
 The online server has its own `server` logger (`SERVER_LOG_*` macros), filtered at runtime instead of compile time, so its `info` logs (connections, rooms, game results) are kept in `release` mode, where they go to stdout and to `logs/server.log` (5 rotating files of 10 MiB). Refused client actions and played moves are logged at `debug` level. Session tokens are never logged.
 
 ### 🔧 Continuous integration
-A GitHub Actions pipeline (`.github/workflows/build.yml`) automatically builds the project across every relevant combination of modes and options, and runs the test suites on every pull request to `main` or `dev`.
+A GitHub Actions pipeline (`.github/workflows/build.yml`) automatically builds the project across every relevant combination of modes and options, runs the test suites, and lints, tests and builds the web interface, on every pull request to `main` or `dev`.
 
 ---
 
 ## What's not implemented yet
 
 - **Clocks**: games have no time control yet, and a disconnected player is never declared forfeit.
+- **Persistence**: games are kept in memory only: restarting the server ends the running games, and finished games aren't saved.
+- **Accounts and rating**: players are anonymous (a name per session).
+- **TLS in the console client**: it only supports `ws://`, so it can't connect to a server deployed behind HTTPS, like [better-than-chess.pro](https://better-than-chess.pro).
 - **AI / automated opponent**: no search algorithm (minimax, alpha-beta, MCTS, etc.) or position evaluation function exists yet. The engine produces legal moves but doesn't "choose" a move for you.
 
 ---
@@ -147,7 +158,11 @@ better-chess-engine/
 │   ├── src/protocol/          # Server messages, validated with zod
 │   ├── src/lib/               # Connection, display helpers, routing
 │   ├── src/components/        # Board, players, moves, actions...
-│   └── src/pages/             # Home and game pages
+│   ├── src/pages/             # Home and game pages
+│   ├── Dockerfile             # Web interface image (nginx)
+│   └── nginx.conf.template    # nginx: static files, /ws proxy, limits, origin check
+├── .github/workflows/         # CI (GitHub Actions)
+├── githooks/                  # Git hooks (clang-format before each commit)
 ├── docs/                      # Online server protocol
 ├── tests/
 │   ├── engine/                # GoogleTest unit tests (engine)
@@ -160,14 +175,14 @@ better-chess-engine/
 ├── .env.example               # Production settings, to copy to .env
 ├── meson.build                # Main build file
 ├── meson_options.txt         # Build options (mode, console, server, generate_magics)
-└── requirements.txt           # Required system packages (spdlog, gtest, oneTBB)
+└── requirements.txt           # Required system packages (spdlog, gtest, oneTBB, json, Boost)
 ```
 
 ---
 
 ## Requirements
 
-The project targets **Linux** (tested on Ubuntu 24.04) and requires:
+The project targets **Linux** (tested on Ubuntu 24.04 and Debian 13) and requires:
 
 | Tool / Library | Purpose |
 |---|---|
@@ -317,7 +332,7 @@ The options accepted by the `chess` executable depend on how it was built:
 ./build/src/main/chess --server --address 0.0.0.0 --port 9000
 ```
 
-The server runs until `Ctrl+C` / `SIGTERM`. In production, put it behind a reverse proxy handling TLS (`wss://`).
+The server runs until `Ctrl+C` / `SIGTERM`. In production, put it behind a reverse proxy handling TLS (`wss://`): see [Deployment](#deployment).
 
 The benchmark doesn't need the console, so you can build a benchmark-only binary:
 
@@ -335,7 +350,9 @@ The `--bench` mode runs a parallelized *perft* across 35 test positions and repo
 
 Two players (and any number of spectators) play through a server, each one from their browser (see [Web interface](#web-interface)) or their own console. Browser and console players can play against each other.
 
-The quickest way, with Docker only:
+The quickest way: open **[better-than-chess.pro](https://better-than-chess.pro)**, create a game and send the invitation link (or the code) to your opponent. Spectators use the spectator link, or *Watch* with the code.
+
+To run your own server instead, with Docker only:
 
 ```bash
 docker compose up -d --build
@@ -518,7 +535,7 @@ echo '/swapfile none swap sw 0 0' | sudo tee -a /etc/fstab
 ### 3. Deploy
 
 ```bash
-git clone https://github.com/newlysama/better-chess-engine.git
+git clone https://github.com/newlysama/better-chess-engine.git    # main: the released version
 cd better-chess-engine
 cp .env.example .env
 nano .env                                # set DOMAIN
@@ -536,9 +553,11 @@ The first build takes several minutes (the game server is compiled with `-march=
 
 ### 5. Update
 
+After a new release (see [Branches and releases](#branches-and-releases)):
+
 ```bash
 cd better-chess-engine
-git pull
+git pull                                 # on main
 docker compose up -d --build
 ```
 
@@ -552,6 +571,24 @@ docker compose up -d --build
 
 ---
 
+## Branches and releases
+
+| Branch | Role |
+|---|---|
+| `main` | The released version, deployed on [better-than-chess.pro](https://better-than-chess.pro). Only updated by merging `dev` |
+| `dev` | Integration: every change is merged here first |
+| `feature/*`, `fix/*` | One branch per change, created from `dev`, merged into `dev` through a pull request (the CI must pass) |
+
+A release is a pull request from `dev` to `main`. Once merged, its merge commit is tagged (`vMAJOR.MINOR.PATCH`, e.g. `v1.0.0`), a GitHub release is published with the notes, and the server is updated (see [Deployment](#deployment)). The releases are listed on the [releases page](https://github.com/newlysama/better-chess-engine/releases).
+
+Commit messages follow the `type: description` convention (`feat`, `fix`, `test`, `docs`, `build`, `ci`, `refactor`, `bench`...). The `githooks/pre-commit` hook formats the staged C++ files with `clang-format`; enable it once with:
+
+```bash
+git config core.hooksPath githooks
+```
+
+---
+
 ## How to play (in the console)
 
 Once the game starts, the board is displayed and the program waits for input:
@@ -561,7 +598,9 @@ Once the game starts, the board is displayed and the program waits for input:
 - **Offer a draw**: type `draw` (only available once the half-move clock without a capture or pawn push has reached 100, i.e. the 50-move rule); the opponent must answer `yes` or `no`.
 - **Promotion**: if your move pushes a pawn to the last rank, the program will prompt you for the promotion piece (`queen`, `rook`, `bishop`, or `knight`).
 
-The game ends automatically once checkmate is detected.
+The game ends automatically on checkmate, and on the automatic draws (stalemate, insufficient material, fivefold repetition, 75-move rule).
+
+This section is about a local game, two players on the same console. To play online from the console, see [How to play online](#how-to-play-online).
 
 ---
 
@@ -593,7 +632,7 @@ The `--bench` mode included in the repository (depth 6, across the 35 test posit
 - **~1.25 billion nodes/second** at peak
 - **~750 million nodes/second** on average
 
-Full results for each version are stored in `src/engine/benchmark/` (`v1.0/`, `v1.1/`, ...).
+Full results for each engine version are stored in `src/engine/benchmark/` (`v1.0/`, `v1.1/`, ...). These folders follow the engine's own versions, from before the first release of the project (`v1.0.0`).
 
 These numbers depend heavily on the hardware used (core count, clock speed, cache size); rerun `./build/src/main/chess --bench <depth>` on your own machine to get a representative measurement.
 
