@@ -1,0 +1,41 @@
+# Production : Caddy in front of the web interface, with HTTPS.
+#
+# Used on top of docker-compose.yml. With a .env file next to it (see .env.example):
+#
+#   COMPOSE_FILE=docker-compose.yml:docker-compose.prod.yml
+#   DOMAIN=chess.example.com
+#
+# a plain "docker compose up -d --build" starts everything. Only Caddy is reachable
+# from outside (ports 80 and 443) : the server and the web interface aren't published.
+
+services:
+  server:
+    ports: !reset []
+
+  web:
+    ports: !reset []
+
+  caddy:
+    image: caddy:2-alpine
+    ports:
+      - "${HTTP_PORT:-80}:80"
+      - "${HTTPS_PORT:-443}:443"
+      - "${HTTPS_PORT:-443}:443/udp" # HTTP/3
+    environment:
+      DOMAIN: ${DOMAIN:?Set DOMAIN to the site's domain name (see .env.example)}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data # Certificates : keep them, Let's Encrypt limits the issuances
+      - caddy-config:/config
+    depends_on:
+      - web
+    logging: # Same rotation as the other services
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
+    restart: unless-stopped
+
+volumes:
+  caddy-data:
+  caddy-config:
