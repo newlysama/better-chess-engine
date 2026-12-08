@@ -13,6 +13,7 @@ gtest_main_dep  = dependency(
 
 #- Subdirs -#
 subdir('engine/')
+subdir('server/')
 
 #- Tests executable -#
 test_exe = executable('test_engine',
@@ -22,3 +23,12 @@ test_exe = executable('test_engine',
 )
 
 test('run-tests', test_exe)
+
+#- Server tests executable -#
+test_server_exe = executable('test_server',
+  sources: tests_server_src,
+  dependencies: [gtest_dep, gtest_main_dep, server_core_dep],
+  include_directories: inc_src,
+)
+
+test('run-server-tests', test_server_exe)

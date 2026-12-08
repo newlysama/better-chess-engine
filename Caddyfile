@@ -1,0 +1,18 @@
+# Public entry point (docker-compose.prod.yml) : HTTPS, with certificates obtained
+# and renewed automatically (Let's Encrypt), in front of the web interface.
+#
+# DOMAIN : the site's domain name, whose DNS record points to this machine.
+
+{$DOMAIN} {
+	encode zstd gzip
+
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		X-Frame-Options "DENY"
+		-Server
+	}
+
+	reverse_proxy web:80
+}

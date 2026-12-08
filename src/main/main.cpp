@@ -17,6 +17,14 @@
 #include "main/console_runner/console_runner.h"
 #include "main/options.h"
 
+#if defined(RUN_SERVER)
+#include "main/server_runner/server_runner.h"
+#endif
+
+#if defined(RUN_SERVER) && defined(PLAY_CONSOLE)
+#include "main/online_runner/online_runner.h"
+#endif
+
 /**
  * @brief Run the program according to the defined options
  *
@@ -35,6 +43,22 @@ static int run([[maybe_unused]] const options::Options& options)
         engine::benchmark::benchmark_perft(options.benchmark_depth);
         return 0;
     }
+
+#if defined(RUN_SERVER)
+    if (options.server)
+    {
+        server_runner::ServerRunner runner{options.address, options.port};
+        return runner.run();
+    }
+#endif
+
+#if defined(RUN_SERVER) && defined(PLAY_CONSOLE)
+    if (options.connect.has_value())
+    {
+        online_runner::OnlineRunner runner{options.connect.value(), options.name, options.token};
+        return runner.run();
+    }
+#endif
 
 #if defined(PLAY_CONSOLE)
     auto fen = options.fen;

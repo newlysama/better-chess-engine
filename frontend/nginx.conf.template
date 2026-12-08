@@ -1,0 +1,65 @@
+# Web interface, and reverse proxy to the game server.
+
+map $http_upgrade $connection_upgrade {
+    default upgrade;
+    ''      close;
+}
+
+# Client's address : behind a reverse proxy (Caddy in production), the address it forwards.
+# Only proxies on private networks (the Docker networks) are trusted.
+set_real_ip_from 10.0.0.0/8;
+set_real_ip_from 172.16.0.0/12;
+set_real_ip_from 192.168.0.0/16;
+real_ip_header X-Forwarded-For;
+real_ip_recursive on;
+
+# WebSocket's origin : only pages of this site can open it (a browser always sends Origin).
+# Clients without Origin (the console client) are accepted.
+map "$http_origin|$http_host" $ws_origin_allowed {
+    default                  0;
+    "~^\|"                   1;
+    "~^https?://([^/|]+)\|\1$" 1;
+}
+
+# Per client address : at most 20 WebSockets at once, and 1 new one per second (bursts of 20)
+limit_conn_zone $binary_remote_addr zone=ws_connections:10m;
+limit_req_zone  $binary_remote_addr zone=ws_handshakes:10m rate=1r/s;
+limit_conn_status 429;
+limit_req_status 429;
+
+server {
+    listen 80;
+    server_name _;
+
+    root /usr/share/nginx/html;
+
+    # WebSocket of the game server
+    location = /ws {
+        if ($ws_origin_allowed = 0) {
+            return 403;
+        }
+
+        limit_conn ws_connections 20;
+        limit_req zone=ws_handshakes burst=20 nodelay;
+
+        proxy_pass ${CHESS_SERVER};
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection $connection_upgrade;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-For $remote_addr;
+        proxy_read_timeout 1h;
+    }
+
+    # Files with a hash in their name never change
+    location /assets/ {
+        add_header Cache-Control "public, max-age=31536000, immutable";
+        try_files $uri =404;
+    }
+
+    # Single page application : every other path is handled by index.html
+    location / {
+        add_header Cache-Control "no-cache";
+        try_files $uri /index.html;
+    }
+}

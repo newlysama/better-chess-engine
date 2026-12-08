@@ -10,10 +10,12 @@
 #include "engine/board/state.h"
 
 #include <exception>
+#include <format>
 
 #include "engine/board/mask.h"
 #include "logging/logging.h"
 #include "utils/enums_to_string.h"
+#include "utils/utils.h"
 
 namespace engine::board
 {
@@ -360,6 +362,73 @@ namespace engine::board
         uint8_t numCheckers = m_checkersBB.popCount();
         m_isChecked = (numCheckers >= 1);
         m_isDoubleChecked = (numCheckers >= 2);
+    }
+
+    std::string State::toFen() const noexcept
+    {
+        std::string fen;
+        fen.reserve(90);
+
+        // Piece placement, from rank 8 down to rank 1
+        for (int rank = Rank::RANK_8; rank >= Rank::RANK_1; rank--)
+        {
+            int emptySquares = 0;
+
+            for (int file = File::FILE_A; file <= File::FILE_H; file++)
+            {
+                const int square = getSquareIndex(rank, file);
+
+                if (!m_allOccBB.isSet(square))
+                {
+                    emptySquares++;
+                    continue;
+                }
+
+                if (emptySquares > 0)
+                {
+                    fen += static_cast<char>('0' + emptySquares);
+                    emptySquares = 0;
+                }
+
+                const Color color = m_teamsOccBB[Color::WHITE].isSet(square) ? Color::WHITE : Color::BLACK;
+                fen += utils::pieceToFenChar(color, m_pieceAt[color][square]);
+            }
+
+            if (emptySquares > 0)
+            {
+                fen += static_cast<char>('0' + emptySquares);
+            }
+
+            if (rank != Rank::RANK_1)
+            {
+                fen += '/';
+            }
+        }
+
+        // Side to move
+        fen += m_sideToMove == Color::WHITE ? " w " : " b ";
+
+        // Castling rights
+        if (m_castlingRights == 0)
+        {
+            fen += '-';
+        }
+        else
+        {
+            if (this->hasCastlingRight<Castling::WHITE_KING_SIDE>())
+                fen += 'K';
+            if (this->hasCastlingRight<Castling::WHITE_QUEEN_SIDE>())
+                fen += 'Q';
+            if (this->hasCastlingRight<Castling::BLACK_KING_SIDE>())
+                fen += 'k';
+            if (this->hasCastlingRight<Castling::BLACK_QUEEN_SIDE>())
+                fen += 'q';
+        }
+
+        // En passant square, half move clock and full move clock
+        fen += std::format(" {} {} {}", utils::squareToAlgebraic(m_epSquare), m_halfMoveClock, m_fullMoveClock);
+
+        return fen;
     }
 
 } // namespace engine::board
