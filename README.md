@@ -109,13 +109,15 @@ Server tests (GoogleTest, `test_server`) cover the rooms (seats, moves, draws, r
 
 Web interface tests (Vitest, `pnpm test`) cover the parsing of the server's messages, the display helpers (algebraic notation, material balance) and the routes.
 
+End-to-end tests (Playwright, `pnpm test:e2e`) play real games in real browsers, against the real game server: creating and joining games, moves by click and drag and drop, illegal moves, checkmate seen by the players and a spectator, promotion, history browsing, draw offers, resignation, reconnection after a reload, invitation links to started games, and a session moved to another tab.
+
 ### 📝 Logging (spdlog)
 The project uses **spdlog** for logging. In `debug`/`profile` mode, logs (trace level) are printed to the console; in `release`/`test` mode, only `warning`-level logs and above are kept, written to `logs/engine.log`.
 
 The online server has its own `server` logger (`SERVER_LOG_*` macros), filtered at runtime instead of compile time, so its `info` logs (connections, rooms, game results) are kept in `release` mode, where they go to stdout and to `logs/server.log` (5 rotating files of 10 MiB). Refused client actions and played moves are logged at `debug` level. Session tokens are never logged.
 
 ### 🔧 Continuous integration
-A GitHub Actions pipeline (`.github/workflows/build.yml`) automatically builds the project across every relevant combination of modes and options, runs the test suites, and lints, tests and builds the web interface, on every pull request to `main` or `dev`.
+A GitHub Actions pipeline (`.github/workflows/build.yml`) automatically builds the project across every relevant combination of modes and options, runs the test suites, lints, tests and builds the web interface, and runs the end-to-end tests against a freshly built server, on every pull request to `main` or `dev`.
 
 ---
 
@@ -159,6 +161,7 @@ better-chess-engine/
 │   ├── src/lib/               # Connection, display helpers, routing
 │   ├── src/components/        # Board, players, moves, actions...
 │   ├── src/pages/             # Home and game pages
+│   ├── e2e/                   # End-to-end tests (Playwright)
 │   ├── Dockerfile             # Web interface image (nginx)
 │   └── nginx.conf.template    # nginx: static files, /ws proxy, limits, origin check
 ├── .github/workflows/         # CI (GitHub Actions)
@@ -479,6 +482,7 @@ To use another server: `CHESS_SERVER=ws://127.0.0.1:9000 pnpm dev`.
 | `pnpm build` | Type-check and build the static files in `dist/` |
 | `pnpm preview` | Serve `dist/` (with the same `/ws` proxy) |
 | `pnpm test` | Unit tests (Vitest) |
+| `pnpm test:e2e` | End-to-end tests (Playwright), see [Tests](#tests) |
 | `pnpm lint` / `pnpm format` | ESLint / Prettier |
 
 ### Production
@@ -622,6 +626,31 @@ meson test -C build-test
 ```
 
 The tests notably validate move generation by comparing results against known **perft** reference values (node counts and per-move-type breakdowns at various depths) on a set of well-known test positions.
+
+### Web interface
+
+```bash
+cd frontend
+pnpm test                # unit tests (Vitest)
+```
+
+### End-to-end
+
+The end-to-end tests (`frontend/e2e/`) drive real browsers (Chromium) through whole games. By default, they start the game server themselves, from a `-Dserver=true` build in `build/`, and the built web interface (`vite preview`):
+
+```bash
+meson setup build -Dmode=release -Dserver=true && ninja -C build    # once (or a console + server build)
+cd frontend
+pnpm exec playwright install chromium                                # once
+pnpm test:e2e
+```
+
+| Variable | Effect |
+|---|---|
+| `CHESS_SERVER_BIN` | Game server binary to start (default: `../build/src/main/chess`) |
+| `E2E_BASE_URL` | Test an already running site instead, e.g. `E2E_BASE_URL=http://localhost:8000 pnpm test:e2e` for `docker compose`. Nothing is started, and the tests run one at a time: behind nginx, the test browsers share one address, limited to 1 new WebSocket per second |
+
+The tests are in `frontend/e2e/`: page objects (`pages/`), fixtures to open several players at once (`fixtures.ts`), and one file per area (`home`, `game`, `actions`, `session`). On failure, `test-results/` keeps a screenshot, a video and (on retries) a trace of each test; in CI, they are uploaded as the `playwright-report` artifact.
 
 ---
 
