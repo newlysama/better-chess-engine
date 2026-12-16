@@ -5,6 +5,7 @@ tests_engine_src = files(
     'test_fen_constructor.cpp',
     'test_fen_export.cpp',
     'test_game_status.cpp',
+    'test_hash.cpp',
     'test_make_unmake.cpp',
     'test_movegen.cpp',
     'test_perft.cpp',

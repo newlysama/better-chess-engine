@@ -55,7 +55,7 @@ Moves actually played in a game go through `Game::playMove` / `Game::playUciMove
 - **Automatic end**: checkmate, stalemate, insufficient material, fivefold repetition, 75-move rule
 - **Claimable draws**: threefold repetition, 50-move rule
 
-Repetitions are detected with **Zobrist hashing** (the en passant square only counts when the capture is actually possible).
+Repetitions are detected with **Zobrist hashing** (the en passant square only counts when the capture is actually possible). The hash is **incremental**: kept up to date by every `makeMove` / `unmakeMove` (a few XORs per move), so positions explored by a search can be compared to the game's history, or looked up in a transposition table.
 
 ### 📥 FEN parsing, validation and export
 A position can be initialized from a standard **FEN** string, with strict validation of every field (piece placement, side to move, castling rights, en passant square, move counters) and explicit error messages when the FEN is invalid. Any position can be exported back to FEN (`Game::toFen`).
@@ -100,6 +100,7 @@ A benchmark mode runs the `perft` function (exhaustive count of reachable positi
 Engine tests (GoogleTest, `test_engine`) cover:
 - FEN parsing (`test_fen_constructor.cpp`) and export (`test_fen_export.cpp`)
 - Make/unmake symmetry through the search stack (`test_make_unmake.cpp`)
+- Incremental Zobrist hash, checked against the hash computed from scratch at every node of perft trees (`test_hash.cpp`)
 - UCI move notation (`test_uci.cpp`)
 - Game history, undo and end of game detection (`test_game_status.cpp`)
 - Move generation (`test_movegen.cpp`)

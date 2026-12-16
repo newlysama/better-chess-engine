@@ -16,8 +16,11 @@
 #include <sstream>
 
 #include "engine/board/bitboard.h"
+#include "engine/board/zobrist.h"
 #include "engine/core/const.h"
 #include "engine/core/types.h"
+#include "logging/logging.h"
+#include "utils/enums_to_string.h"
 #include "utils/utils.h"
 
 namespace engine::board
@@ -126,30 +129,89 @@ namespace engine::board
         /**
          * @brief Add a piece to a given team on a given square.
          *
-         * @param [in] color  : Team to add the piece to
-         * @param [in] piece  : Piece to add
-         * @param [in] square : Square to add the piece on
+         * @param [in] color       : Team to add the piece to
+         * @param [in] piece       : Piece to add
+         * @param [in] square      : Square to add the piece on
+         * @tparam     UPDATE_HASH : Whether to update m_hash (not needed when unmaking a move, which restores it)
          */
-        void setPiece(const core::Color color, const core::Piece piece, const int square) noexcept;
+        template <bool UPDATE_HASH = true>
+        inline void setPiece(const core::Color color, const core::Piece piece, const int square) noexcept
+        {
+            m_piecesBB[color][piece].set(square);
+            m_allOccBB.set(square);
+            m_teamsOccBB[color].set(square);
+            m_pieceAt[color][square] = piece;
+
+            if constexpr (UPDATE_HASH)
+            {
+                m_hash ^= zobrist::KEYS.pieces[color][piece][square];
+            }
+        }
 
         /**
          * @brief Remove a piece from a given team and square.
          *
-         * @param [in] color  : Team to remove the piece from
-         * @param [in] piece  : Piece to remove
-         * @param [in] square : Square to remove the piece from
+         * @param [in] color       : Team to remove the piece from
+         * @param [in] piece       : Piece to remove
+         * @param [in] square      : Square to remove the piece from
+         * @tparam     UPDATE_HASH : Whether to update m_hash (not needed when unmaking a move, which restores it)
          */
-        void unsetPiece(const core::Color color, const core::Piece piece, const int square) noexcept;
+        template <bool UPDATE_HASH = true>
+        inline void unsetPiece(const core::Color color, const core::Piece piece, const int square) noexcept
+        {
+            m_piecesBB[color][piece].unset(square);
+            m_allOccBB.unset(square);
+            m_teamsOccBB[color].unset(square);
+            m_pieceAt[color][square] = core::Piece::UNKNOWN_PIECE;
+
+            if constexpr (UPDATE_HASH)
+            {
+                m_hash ^= zobrist::KEYS.pieces[color][piece][square];
+            }
+        }
 
         /**
-         * @brief Move a given piece.
+         * @brief Move a given piece of the side to move.
          *
-         * @param [in] color      : Team to move the piece from
-         * @param [in] piece      : Piece to move
-         * @param [in] fromSquare : Square to move the piece from
-         * @param [in] toSquare   : Square to move the piece to
+         * @param [in] piece       : Piece to move
+         * @param [in] fromSquare  : Square to move the piece from
+         * @param [in] toSquare    : Square to move the piece to
+         * @tparam     UPDATE_HASH : Whether to update m_hash (not needed when unmaking a move, which restores it)
          */
-        void movePiece(const core::Piece piece, const int fromSquare, const int toSquare) noexcept;
+        template <bool UPDATE_HASH = true>
+        inline void movePiece(const core::Piece piece, const int fromSquare, const int toSquare) noexcept
+        {
+            if (piece == core::Piece::KING)
+            {
+                // Keep track of the kings indexes
+                m_kgSquares[m_sideToMove] = toSquare;
+
+                // Update castling rights
+                if (m_sideToMove == core::Color::WHITE)
+                    m_castlingRights &=
+                        ~((1U << core::Castling::WHITE_KING_SIDE) | (1U << core::Castling::WHITE_QUEEN_SIDE));
+                else
+                    m_castlingRights &=
+                        ~((1U << core::Castling::BLACK_KING_SIDE) | (1U << core::Castling::BLACK_QUEEN_SIDE));
+            }
+            else if (piece == core::Piece::ROOK)
+            {
+                for (const auto& [square, right] : m_rookCastlingMap)
+                {
+                    if (fromSquare == square)
+                    {
+                        m_castlingRights &= ~(1U << right);
+                        break;
+                    }
+                }
+            }
+
+            this->unsetPiece<UPDATE_HASH>(m_sideToMove, piece, fromSquare);
+            this->setPiece<UPDATE_HASH>(m_sideToMove, piece, toSquare);
+
+            LOG_INFO("Moved {} {} from {} to {}", utils::toString(m_sideToMove), utils::toString(piece),
+                     utils::squareIndexToString(fromSquare), utils::squareIndexToString(toSquare));
+        }
 
         /**
          * @brief Computes all current side to move bitboards of
@@ -169,6 +231,15 @@ namespace engine::board
          * @return std::string : the FEN string
          */
         std::string toFen() const noexcept;
+
+        /**
+         * @brief Compute, from scratch, the Zobrist hash of the pieces, side to move and castling rights.
+         * The en passant square is not hashed here (see Game::getHash()).
+         * Slow : only used to initialize m_hash, and to check it.
+         *
+         * @return uint64_t : the hash
+         */
+        uint64_t computeHash() const noexcept;
 
         /*****************************************
          *               ATTRIBUTES              *
@@ -207,6 +278,10 @@ namespace engine::board
         core::ColoredOccupancies m_teamsOccBB; // Team specific occupancies
         core::PiecesBitboards m_piecesBB;      // Occupancy for each team and each piece
         core::PieceAt m_pieceAt;               // Piece type on each square
+
+        // Zobrist hash of the pieces, side to move and castling rights (without the en passant square).
+        // Pieces are hashed by setPiece() / unsetPiece(), the side and castling rights by Game::makeMove()
+        uint64_t m_hash = 0ULL;
 
       private:
         /*****************************************
