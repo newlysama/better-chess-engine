@@ -4,9 +4,10 @@
 #- Subdirs -#
 subdir('board/')
 subdir('game')
+subdir('search')
 
 #- Depedencies -#
-engine_deps = [logging_dep, board_dep, game_dep]
+engine_deps = [logging_dep, board_dep, game_dep, search_dep]
 
 # If we want to generate magic numbers, include magics_generator
 if generate_magics == true
