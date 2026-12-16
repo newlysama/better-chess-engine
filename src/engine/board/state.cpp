@@ -9,6 +9,7 @@
 
 #include "engine/board/state.h"
 
+#include <bit>
 #include <exception>
 #include <format>
 
@@ -67,6 +68,8 @@ namespace engine::board
         }
 
         m_allOccBB = m_teamsOccBB[Color::WHITE] | m_teamsOccBB[Color::BLACK];
+
+        m_hash = this->computeHash();
     }
 
     State::State(const std::array<std::string, 6> fenNotation)
@@ -114,6 +117,8 @@ namespace engine::board
             LOG_ERROR(res.error());
             throw std::invalid_argument(res.error());
         }
+
+        m_hash = this->computeHash();
     }
 
     Piece State::getPiece(int square) const noexcept
@@ -130,52 +135,33 @@ namespace engine::board
         return Piece::UNKNOWN_PIECE;
     }
 
-    void State::setPiece(const Color color, const Piece piece, const int square) noexcept
+    uint64_t State::computeHash() const noexcept
     {
-        m_piecesBB[color][piece].set(square);
-        m_allOccBB.set(square);
-        m_teamsOccBB[color].set(square);
-        m_pieceAt[color][square] = piece;
-    }
+        const zobrist::Keys& keys = zobrist::KEYS;
+        uint64_t hash = 0ULL;
 
-    void State::unsetPiece(const Color color, const Piece piece, const int square) noexcept
-    {
-        m_piecesBB[color][piece].unset(square);
-        m_allOccBB.unset(square);
-        m_teamsOccBB[color].unset(square);
-        m_pieceAt[color][square] = Piece::UNKNOWN_PIECE;
-    }
-
-    void State::movePiece(const Piece piece, const int fromSquare, const int toSquare) noexcept
-    {
-        if (piece == Piece::KING)
+        for (Color color : {Color::WHITE, Color::BLACK})
         {
-            // Keep track of the kings indexes
-            m_kgSquares[m_sideToMove] = toSquare;
-
-            // Update castling rights
-            if (m_sideToMove == Color::WHITE)
-                m_castlingRights &= ~((1U << Castling::WHITE_KING_SIDE) | (1U << Castling::WHITE_QUEEN_SIDE));
-            else
-                m_castlingRights &= ~((1U << Castling::BLACK_KING_SIDE) | (1U << Castling::BLACK_QUEEN_SIDE));
-        }
-        else if (piece == Piece::ROOK)
-        {
-            for (const auto& [square, right] : m_rookCastlingMap)
+            for (int piece = Piece::PAWN; piece < Piece::N_PIECES; piece++)
             {
-                if (fromSquare == square)
+                uint64_t pieces = m_piecesBB[color][piece].m_data;
+
+                while (pieces)
                 {
-                    m_castlingRights &= ~(1U << right);
-                    break;
+                    hash ^= keys.pieces[color][piece][std::countr_zero(pieces)];
+                    pieces &= pieces - 1;
                 }
             }
         }
 
-        this->unsetPiece(m_sideToMove, piece, fromSquare);
-        this->setPiece(m_sideToMove, piece, toSquare);
+        if (m_sideToMove == Color::BLACK)
+        {
+            hash ^= keys.side;
+        }
 
-        LOG_INFO("Moved {} {} from {} to {}", utils::toString(m_sideToMove), utils::toString(piece),
-                 utils::squareIndexToString(fromSquare), utils::squareIndexToString(toSquare));
+        hash ^= keys.castling[m_castlingRights & 0xF];
+
+        return hash;
     }
 
     void State::computePinnedPieces() noexcept

@@ -2,9 +2,9 @@
 
 A chess engine written in **C++23**, built around **bitboards** and **magic bitboards** for fast, rigorously tested legal move generation (validated via *perft*), and the online game built on top of it: a WebSocket game server, a web interface (React + TypeScript) and a console client. The project also includes a parallelized benchmark suite and a comprehensive test suite.
 
-> ♟️ **Play now: [better-than-chess.pro](https://better-than-chess.pro)**: create a game, send the invitation link to a friend, and play. No account needed.
+> ♟️ **Play now: [better-than-chess.pro](https://better-than-chess.pro)**: create a game and send the invitation link to a friend, or play the engine. No account needed.
 
-> ⚠️ **Before you start**: this repository is a **rules and move-generation engine**, not (yet) an artificial intelligence. There is no evaluation function and no search algorithm (minimax / alpha-beta): games are played between two humans, online (in a browser or the console) or locally, in the console.
+> 🤖 **The AI**: the engine evaluates positions and searches for the best move (see [Evaluation and search](#-evaluation-and-search)). Play it on the website at three levels (easy, medium, hard), or use it in chess GUIs and engine matches through the **UCI protocol** (see [Engine (UCI)](#engine-uci)).
 
 ---
 
@@ -20,6 +20,7 @@ A chess engine written in **C++23**, built around **bitboards** and **magic bitb
 - [How to play online](#how-to-play-online)
 - [Web interface](#web-interface)
 - [Deployment](#deployment)
+- [Engine (UCI)](#engine-uci)
 - [Branches and releases](#branches-and-releases)
 - [How to play in the console](#how-to-play-in-the-console)
 - [Tests](#tests)
@@ -55,13 +56,27 @@ Moves actually played in a game go through `Game::playMove` / `Game::playUciMove
 - **Automatic end**: checkmate, stalemate, insufficient material, fivefold repetition, 75-move rule
 - **Claimable draws**: threefold repetition, 50-move rule
 
-Repetitions are detected with **Zobrist hashing** (the en passant square only counts when the capture is actually possible).
+Repetitions are detected with **Zobrist hashing** (the en passant square only counts when the capture is actually possible). The hash is **incremental**: kept up to date by every `makeMove` / `unmakeMove` (a few XORs per move), so positions explored by a search can be compared to the game's history, or looked up in a transposition table.
 
 ### 📥 FEN parsing, validation and export
 A position can be initialized from a standard **FEN** string, with strict validation of every field (piece placement, side to move, castling rights, en passant square, move counters) and explicit error messages when the FEN is invalid. Any position can be exported back to FEN (`Game::toFen`).
 
 ### 🔤 UCI move notation
 Moves can be converted to and from **UCI** notation (`e2e4`, `e7e8q`), with explicit error messages for malformed or illegal moves.
+
+### 🤖 Evaluation and search
+The engine can find the best move of a position (`src/engine/search/`), the first building block of the AI:
+- **Evaluation** (`evaluate`): material and piece-square tables (PeSTO), with middle game and end game values blended according to the material left (tapered evaluation)
+- **Search** (`Searcher`): negamax with alpha-beta pruning (principal variation search), iterative deepening, quiescence search on captures and promotions, check extension
+- **Move ordering**: transposition table move, captures by MVV-LVA, promotions, killer moves, history heuristic
+- **Transposition table**: fixed size cache of the searched positions, indexed by the incremental Zobrist hash
+- **Draws**: repetitions (including the game's history), 50-move rule, insufficient material
+- **Limits**: depth, time, number of nodes, or `stop()` from another thread; a legal move is always returned
+
+For reference, it reaches depth 8 from the starting position in 1 second (about 4 million nodes per second, on the development machine).
+
+### ♞ UCI protocol
+A UCI build (`-Duci=true`) speaks the standard **UCI protocol** on stdin / stdout, so the engine can be used in chess GUIs (Cute Chess, Arena, En Croissant...) and played against other engines with match tools (fastchess, cutechess-cli), to measure its strength. See [Engine (UCI)](#engine-uci).
 
 ### 🖥️ Playable console interface
 A console mode (`-Dconsole=true`) renders the board with colored Unicode pieces inside an ASCII grid, and lets two human players play against each other:
@@ -75,6 +90,7 @@ A console mode (`-Dconsole=true`) renders the board with colored Unicode pieces 
 ### 🌐 Online game server
 A server mode (`-Dserver=true`) lets anyone play online, with **JSON over WebSocket** (Boost.Beast), from the [web interface](#web-interface), the console (`--connect`, see [How to play online](#how-to-play-online)) or any WebSocket client:
 - Create a room and share its **invitation code**; the second player joins with it and the game starts
+- Or play **against the engine** (easy, medium or hard), which searches its moves on a pool of threads, away from the network thread
 - **Spectate** any game with the same code
 - Server-authoritative moves (UCI notation), resignation, draw offers and claims
 - Reconnection with a session token: a disconnected player keeps their seat
@@ -85,6 +101,7 @@ The protocol is documented in [`docs/server-protocol.md`](docs/server-protocol.m
 ### 🎨 Web interface
 A web interface (`frontend/`, **React + TypeScript**, Vite, Tailwind CSS) to play online from a browser:
 - Create a game (choose your color) and share its code, its invitation link or its spectator link
+- Play the engine: choose its level and your color
 - Moves by click or drag and drop, legal moves highlighted, promotion piece picker
 - Move list in algebraic notation, history browsing (buttons or arrow keys), material balance
 - Draw offers and claims, resignation, end of game
@@ -100,14 +117,21 @@ A benchmark mode runs the `perft` function (exhaustive count of reachable positi
 Engine tests (GoogleTest, `test_engine`) cover:
 - FEN parsing (`test_fen_constructor.cpp`) and export (`test_fen_export.cpp`)
 - Make/unmake symmetry through the search stack (`test_make_unmake.cpp`)
+- Incremental Zobrist hash, checked against the hash computed from scratch at every node of perft trees (`test_hash.cpp`)
+- Evaluation: balance, symmetry between a position and its mirror, material (`test_evaluation.cpp`)
+- Search: mates in 1 and 2, tactics, draws by insufficient material and repetition, legal principal variations, depth, time and nodes limits, stop from another thread (`test_search.cpp`)
 - UCI move notation (`test_uci.cpp`)
 - Game history, undo and end of game detection (`test_game_status.cpp`)
 - Move generation (`test_movegen.cpp`)
 - Perft-based validation with detailed per-move-type counters — captures, castles, en passant, promotions, checks (`test_perft.cpp`)
 
-Server tests (GoogleTest, `test_server`) cover the rooms (seats, moves, draws, resignation: `test_room.cpp`) and the lobby (the whole JSON protocol, reconnection, purge: `test_lobby.cpp`), without any network.
+UCI tests (GoogleTest, `test_uci`) cover the protocol: `go` parameters and time management, `position` parsing, `info` lines (centipawns and mates), and the engine's answers (handshake, searches, `go infinite` / `stop`, `quit`, errors).
+
+Server tests (GoogleTest, `test_server`) cover the rooms (seats, moves, draws, resignation: `test_room.cpp`), the lobby (the whole JSON protocol, reconnection, purge, games against the engine: `test_lobby.cpp`) and the engine as a player (levels, chosen moves: `test_engine_player.cpp`), without any network.
 
 Web interface tests (Vitest, `pnpm test`) cover the parsing of the server's messages, the display helpers (algebraic notation, material balance) and the routes.
+
+End-to-end tests (Playwright, `pnpm test:e2e`) play real games in real browsers, against the real game server: creating and joining games, moves by click and drag and drop, illegal moves, checkmate seen by the players and a spectator, promotion, history browsing, draw offers, resignation, reconnection after a reload, invitation links to started games, a session moved to another tab, and games against the engine.
 
 ### 📝 Logging (spdlog)
 The project uses **spdlog** for logging. In `debug`/`profile` mode, logs (trace level) are printed to the console; in `release`/`test` mode, only `warning`-level logs and above are kept, written to `logs/engine.log`.
@@ -115,7 +139,7 @@ The project uses **spdlog** for logging. In `debug`/`profile` mode, logs (trace 
 The online server has its own `server` logger (`SERVER_LOG_*` macros), filtered at runtime instead of compile time, so its `info` logs (connections, rooms, game results) are kept in `release` mode, where they go to stdout and to `logs/server.log` (5 rotating files of 10 MiB). Refused client actions and played moves are logged at `debug` level. Session tokens are never logged.
 
 ### 🔧 Continuous integration
-A GitHub Actions pipeline (`.github/workflows/build.yml`) automatically builds the project across every relevant combination of modes and options, runs the test suites, and lints, tests and builds the web interface, on every pull request to `main` or `dev`.
+A GitHub Actions pipeline (`.github/workflows/build.yml`) automatically builds the project across every relevant combination of modes and options, runs the test suites, lints, tests and builds the web interface, and runs the end-to-end tests against a freshly built server, on every pull request to `main` or `dev`.
 
 ---
 
@@ -125,7 +149,6 @@ A GitHub Actions pipeline (`.github/workflows/build.yml`) automatically builds t
 - **Persistence**: games are kept in memory only: restarting the server ends the running games, and finished games aren't saved.
 - **Accounts and rating**: players are anonymous (a name per session).
 - **TLS in the console client**: it only supports `ws://`, so it can't connect to a server deployed behind HTTPS, like [better-than-chess.pro](https://better-than-chess.pro).
-- **AI / automated opponent**: no search algorithm (minimax, alpha-beta, MCTS, etc.) or position evaluation function exists yet. The engine produces legal moves but doesn't "choose" a move for you.
 
 ---
 
@@ -139,13 +162,15 @@ better-chess-engine/
 │   │   ├── board/          # Bitboards, masks, magic numbers, State
 │   │   ├── core/           # Enums (Piece, Color, MoveType...), types, constants
 │   │   ├── game/            # Game (make/unmake), Move, MoveList (generation)
+│   │   ├── search/          # Evaluation, search, transposition table (the AI)
 │   │   ├── magics_generator/# Magic number generation
 │   │   └── benchmark/       # Parallelized perft benchmark (TBB)
 │   ├── client/              # WebSocket client (online console mode)
 │   ├── logging/             # spdlog wrapper
+│   ├── uci/                 # UCI protocol (commands, time management)
 │   ├── server/
-│   │   ├── core/            # Rooms, lobby and JSON protocol (no network)
-│   │   └── network/         # WebSocket server (Boost.Beast)
+│   │   ├── core/            # Rooms, lobby, JSON protocol, engine player (no network)
+│   │   └── network/         # WebSocket server (Boost.Beast), engine's thread pool
 │   ├── main/
 │   │   ├── main.cpp         # Entry point, dispatch based on build mode
 │   │   ├── options.h        # CLI argument parsing
@@ -159,6 +184,7 @@ better-chess-engine/
 │   ├── src/lib/               # Connection, display helpers, routing
 │   ├── src/components/        # Board, players, moves, actions...
 │   ├── src/pages/             # Home and game pages
+│   ├── e2e/                   # End-to-end tests (Playwright)
 │   ├── Dockerfile             # Web interface image (nginx)
 │   └── nginx.conf.template    # nginx: static files, /ws proxy, limits, origin check
 ├── .github/workflows/         # CI (GitHub Actions)
@@ -166,7 +192,8 @@ better-chess-engine/
 ├── docs/                      # Online server protocol
 ├── tests/
 │   ├── engine/                # GoogleTest unit tests (engine)
-│   └── server/                # GoogleTest unit tests (rooms, lobby)
+│   ├── server/                # GoogleTest unit tests (rooms, lobby)
+│   └── uci/                   # GoogleTest unit tests (UCI protocol)
 ├── Dockerfile                 # Build environment image
 ├── Dockerfile.server          # Game server image
 ├── docker-compose.yml         # Server, web interface and build environment
@@ -265,8 +292,9 @@ The project uses **Meson**, with a "single-mode build" system: each executable i
 | `-Dconsole` | `true` \| `false` | Builds the console-playable game |
 | `-Dserver` | `true` \| `false` | Builds the online game server |
 | `-Dgenerate_magics` | `true` \| `false` | Builds the magic-number generation tool |
+| `-Duci` | `true` \| `false` | Builds the UCI engine (for chess GUIs and tools) |
 
-> ⚠️ `generate_magics` is incompatible with every other option and with the `test` mode, and `server` is incompatible with the `test` mode. `console` and `server` can be combined into a single binary.
+> ⚠️ `generate_magics` is incompatible with every other option and with the `test` mode, and `server` is incompatible with the `test` mode. `uci` can't be combined with any other option nor the `test` mode. `console` and `server` can be combined into a single binary.
 
 ### Example: build the console-playable game (release)
 
@@ -314,6 +342,7 @@ The options accepted by the `chess` executable depend on how it was built:
 | `--server`: start the online server (optional in server-only builds, which always start it) | `-Dserver=true` builds |
 | `--address <ip>` (default `127.0.0.1`), `--port <port>` (default `8080`), after `--server` | `-Dserver=true` builds |
 | `--connect <url> [--name <name>] [--token <token>]`: play on an online server from the console | `-Dconsole=true -Dserver=true` builds |
+| *(none)*: speak UCI on stdin / stdout | `-Duci=true` builds |
 | `--bench <depth>` | every build except `-Dgenerate_magics=true` |
 
 ```bash
@@ -479,6 +508,7 @@ To use another server: `CHESS_SERVER=ws://127.0.0.1:9000 pnpm dev`.
 | `pnpm build` | Type-check and build the static files in `dist/` |
 | `pnpm preview` | Serve `dist/` (with the same `/ws` proxy) |
 | `pnpm test` | Unit tests (Vitest) |
+| `pnpm test:e2e` | End-to-end tests (Playwright), see [Tests](#tests) |
 | `pnpm lint` / `pnpm format` | ESLint / Prettier |
 
 ### Production
@@ -589,6 +619,59 @@ git config core.hooksPath githooks
 
 ---
 
+## Engine (UCI)
+
+The UCI build turns the engine into a standard chess engine, usable by any tool speaking the [UCI protocol](https://backscattering.de/chess/uci/).
+
+```bash
+meson setup build-uci -Dmode=release -Duci=true
+ninja -C build-uci
+./build-uci/src/main/chess        # then type UCI commands, e.g.:
+```
+
+```
+uci
+position startpos moves e2e4 e7e5
+go movetime 1000
+```
+
+```
+info depth 1 score cp 36 nodes 40 nps 40000 time 0 pv g1f3
+...
+info depth 7 score cp 36 nodes 721611 nps 3419957 time 211 pv g1f3 g8f6 b1c3 f8d6 d2d4 b8c6 c1e3
+bestmove g1f3
+```
+
+| Command | Support |
+|---|---|
+| `uci`, `isready`, `ucinewgame`, `quit` | Yes |
+| `position startpos \| fen <fen> [moves ...]` | Yes (FENs without move counters are accepted) |
+| `go` | `wtime`, `btime`, `winc`, `binc`, `movestogo`, `movetime`, `depth`, `nodes`, `infinite`; `ponder` and `searchmoves` are ignored |
+| `stop` | Yes, also during `go infinite` (the best move is only sent after `stop`) |
+| `setoption name Hash value <MiB>` | Transposition table size, 1 to 1024 MiB (default 16) |
+| `d` | Not UCI: prints the current position's FEN (`info string fen ...`) |
+
+**Time management**: with `movetime`, the engine uses that time minus 20 ms (kept for the communication with the GUI). With a clock, it uses the remaining time divided by the moves to go (30 if unknown), plus 3/4 of the increment, never more than the remaining time. Errors (invalid position, unknown command...) are reported as `info string` lines, and leave the engine's state unchanged.
+
+### Use it in a GUI
+
+Add `build-uci/src/main/chess` as a new UCI engine in Cute Chess, Arena or En Croissant, then play against it, or make it play other engines.
+
+### Measure a change
+
+Engine changes are measured by playing many games against the previous version, with a match tool such as [fastchess](https://github.com/Disservin/fastchess) and a statistical test (SPRT), as most engines do:
+
+```bash
+fastchess -engine cmd=./new/chess name=new -engine cmd=./old/chess name=old \
+  -each tc=10+0.1 -rounds 500 -repeat -concurrency 4 \
+  -openings file=openings.epd format=epd order=random \
+  -sprt elo0=0 elo1=10 alpha=0.05 beta=0.05
+```
+
+To estimate its strength, play it against Stockfish limited to a given level (`setoption name UCI_LimitStrength value true` and `UCI_Elo`).
+
+---
+
 ## How to play (in the console)
 
 Once the game starts, the board is displayed and the program waits for input:
@@ -613,6 +696,7 @@ meson setup build-test -Dmode=test
 ninja -C build-test
 ./build-test/tests/test_engine
 ./build-test/tests/test_server
+./build-test/tests/test_uci
 ```
 
 Or via Meson's built-in test command:
@@ -622,6 +706,31 @@ meson test -C build-test
 ```
 
 The tests notably validate move generation by comparing results against known **perft** reference values (node counts and per-move-type breakdowns at various depths) on a set of well-known test positions.
+
+### Web interface
+
+```bash
+cd frontend
+pnpm test                # unit tests (Vitest)
+```
+
+### End-to-end
+
+The end-to-end tests (`frontend/e2e/`) drive real browsers (Chromium) through whole games. By default, they start the game server themselves, from a `-Dserver=true` build in `build/`, and the built web interface (`vite preview`):
+
+```bash
+meson setup build -Dmode=release -Dserver=true && ninja -C build    # once (or a console + server build)
+cd frontend
+pnpm exec playwright install chromium                                # once
+pnpm test:e2e
+```
+
+| Variable | Effect |
+|---|---|
+| `CHESS_SERVER_BIN` | Game server binary to start (default: `../build/src/main/chess`) |
+| `E2E_BASE_URL` | Test an already running site instead, e.g. `E2E_BASE_URL=http://localhost:8000 pnpm test:e2e` for `docker compose`. Nothing is started, and the tests run one at a time: behind nginx, the test browsers share one address, limited to 1 new WebSocket per second |
+
+The tests are in `frontend/e2e/`: page objects (`pages/`), fixtures to open several players at once (`fixtures.ts`), and one file per area (`home`, `game`, `actions`, `session`, `engine`). On failure, `test-results/` keeps a screenshot, a video and (on retries) a trace of each test; in CI, they are uploaded as the `playwright-report` artifact.
 
 ---
 

@@ -58,6 +58,8 @@ namespace test
         ASSERT_EQ(a.m_piecesBB, b.m_piecesBB);
         ASSERT_EQ(a.m_allOccBB, b.m_allOccBB);
         ASSERT_EQ(a.m_teamsOccBB, b.m_teamsOccBB);
+
+        ASSERT_EQ(a.m_hash, b.m_hash);
     }
 
     struct Counters

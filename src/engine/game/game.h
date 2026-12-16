@@ -48,6 +48,9 @@ namespace engine::game
         board::Bitboard prevTargetsBB = board::Bitboard{0ULL};
         board::Bitboard prevCheckersBB = board::Bitboard{0ULL};
         board::Bitboard prevBlockersBB = board::Bitboard{0ULL};
+
+        // Hash
+        uint64_t prevHash = 0ULL;
     };
 
     /**
@@ -206,6 +209,40 @@ namespace engine::game
             return m_history;
         }
 
+        /**
+         * @brief Get the hash of each position reached with playMove(), in order : the starting position first,
+         * the current position last. Used to detect repetitions.
+         *
+         * @return const std::vector<uint64_t>& : the hashes
+         */
+        inline const std::vector<uint64_t>& getHashHistory() const noexcept
+        {
+            return m_hashHistory;
+        }
+
+        /**
+         * @brief Get the Zobrist hash of the current position, kept up to date by makeMove() / unmakeMove().
+         * The en passant file is only hashed if an en passant capture is legal,
+         * so the legal moves list must be up to date.
+         *
+         * @return uint64_t : the position's hash
+         */
+        inline uint64_t getHash() const noexcept
+        {
+            return m_state.m_hash ^ this->getEnPassantHash();
+        }
+
+        /**
+         * @brief Compute the Zobrist hash of the current position from scratch.
+         * Slow : getHash() gives the same result, and is the one to use. Used to check it.
+         *
+         * @return uint64_t : the position's hash
+         */
+        inline uint64_t computeHash() const noexcept
+        {
+            return m_state.computeHash() ^ this->getEnPassantHash();
+        }
+
         board::State m_state;      // Game's state
         game::MoveList m_moveList; // Legal move lists of the current m_halfMoveClock
 
@@ -226,9 +263,14 @@ namespace engine::game
                      utils::squareIndexToString(move.getFromSquare()), utils::squareIndexToString(move.getToSquare()),
                      utils::toString(move.getMoveType()), utils::toString(move.getFromPiece()));
 
+            // Castling rights before the move, to update the hash
+            const CastlingRights prevCastlingRights = m_state.m_castlingRights;
+
             // Save current state infos
             if constexpr (SAVE_STATE)
             {
+                unmakeInfo->prevHash = m_state.m_hash;
+
                 unmakeInfo->capPiece = Piece::UNKNOWN_PIECE;
                 unmakeInfo->capColor = Color::UNKNOWN_COLOR;
                 unmakeInfo->capSquare = -1;
@@ -298,6 +340,11 @@ namespace engine::game
             }
 
             this->update(move, enemyColor);
+
+            // Pieces are hashed by State::setPiece() / unsetPiece() : hash the side to move and castling rights
+            const board::zobrist::Keys& keys = board::zobrist::KEYS;
+            m_state.m_hash ^=
+                keys.side ^ keys.castling[prevCastlingRights & 0xF] ^ keys.castling[m_state.m_castlingRights & 0xF];
         }
 
         /**
@@ -308,13 +355,12 @@ namespace engine::game
         void loadFen(const std::string& fenNotation);
 
         /**
-         * @brief Compute the Zobrist hash of the current position.
-         * The en passant file is only hashed if an en passant capture is legal,
-         * so the legal moves list must be up to date.
+         * @brief Get the hash of the en passant file, if an en passant capture is legal (0 otherwise).
+         * Positions only differ by their en passant square if the capture is actually possible.
          *
-         * @return uint64_t : the position's hash
+         * @return uint64_t : the en passant part of the position's hash
          */
-        uint64_t computeHash() const noexcept;
+        uint64_t getEnPassantHash() const noexcept;
 
         /**
          * @brief Count how many times the current position occurred in the game.

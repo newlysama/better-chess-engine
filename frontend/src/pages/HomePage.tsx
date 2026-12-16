@@ -3,8 +3,14 @@ import { Bot, Eye, Play, Swords, UserRound } from "lucide-react";
 import { useState, type FormEvent } from "react";
 
 import { Button, Card, Input } from "../components/ui";
-import { normalizeRoomCode, type Color } from "../protocol/messages";
+import { normalizeRoomCode, type Color, type EngineLevel } from "../protocol/messages";
 import { useStore } from "../store";
+
+const LEVEL_CHOICES: { value: EngineLevel; label: string }[] = [
+  { value: "easy", label: "Easy" },
+  { value: "medium", label: "Medium" },
+  { value: "hard", label: "Hard" },
+];
 
 const COLOR_CHOICES: { value: Color | "random"; label: string }[] = [
   { value: "white", label: "White" },
@@ -24,7 +30,8 @@ export function HomePage() {
           Play chess with a friend, <span className="text-amber-400">right now</span>.
         </h1>
         <p className="mt-4 text-stone-400 text-pretty">
-          Create a game, send the invitation code, and play. No account needed. Anyone with the code can watch.
+          Create a game, send the invitation code, and play. Or take on the engine. No account needed. Anyone with the
+          code can watch.
         </p>
       </div>
 
@@ -113,31 +120,53 @@ function CreateCard() {
   return (
     <Card className="p-5">
       <CardTitle icon={<Swords className="h-5 w-5" />} title="New game" subtitle="Get an invitation code to share." />
-      <div
-        className="mb-3 grid grid-cols-3 gap-1 rounded-lg bg-stone-950/60 p-1 ring-1 ring-stone-800"
-        role="radiogroup"
-      >
-        {COLOR_CHOICES.map((choice) => (
-          <button
-            key={choice.value}
-            type="button"
-            role="radio"
-            aria-checked={color === choice.value}
-            onClick={() => setColor(choice.value)}
-            className={clsx(
-              "flex items-center justify-center gap-2 rounded-md py-1.5 text-sm transition-colors",
-              color === choice.value ? "bg-stone-700 text-stone-50" : "text-stone-400 hover:text-stone-200",
-            )}
-          >
-            <ColorSwatch color={choice.value} />
-            {choice.label}
-          </button>
-        ))}
-      </div>
+      <ChoiceGroup label="Your color" value={color} onChange={setColor} choices={COLOR_CHOICES} swatches />
       <Button variant="primary" size="lg" className="w-full" disabled={!welcomed} onClick={() => createRoom(color)}>
         Create a game
       </Button>
     </Card>
+  );
+}
+
+/**
+ * A group of exclusive choices (radio buttons styled as a segmented control).
+ */
+function ChoiceGroup<T extends string>({
+  label,
+  value,
+  onChange,
+  choices,
+  swatches = false,
+}: {
+  label: string;
+  value: T;
+  onChange: (value: T) => void;
+  choices: { value: T; label: string }[];
+  swatches?: boolean;
+}) {
+  return (
+    <div
+      className="mb-3 grid grid-cols-3 gap-1 rounded-lg bg-stone-950/60 p-1 ring-1 ring-stone-800"
+      role="radiogroup"
+      aria-label={label}
+    >
+      {choices.map((choice) => (
+        <button
+          key={choice.value}
+          type="button"
+          role="radio"
+          aria-checked={value === choice.value}
+          onClick={() => onChange(choice.value)}
+          className={clsx(
+            "flex items-center justify-center gap-2 rounded-md py-1.5 text-sm transition-colors",
+            value === choice.value ? "bg-stone-700 text-stone-50" : "text-stone-400 hover:text-stone-200",
+          )}
+        >
+          {swatches && <ColorSwatch color={choice.value as Color | "random"} />}
+          {choice.label}
+        </button>
+      ))}
+    </div>
   );
 }
 
@@ -205,11 +234,24 @@ function JoinCard() {
 }
 
 function AiCard() {
+  const createRoom = useStore((state) => state.createRoom);
+  const welcomed = useStore((state) => state.welcomed);
+  const [color, setColor] = useState<Color | "random">("white");
+  const [level, setLevel] = useState<EngineLevel>("medium");
+
   return (
-    <Card className="p-5 opacity-60">
-      <CardTitle icon={<Bot className="h-5 w-5" />} title="Play the engine" subtitle="Coming soon." />
-      <Button size="lg" className="w-full" disabled>
-        Not available yet
+    <Card className="p-5">
+      <CardTitle icon={<Bot className="h-5 w-5" />} title="Play the engine" subtitle="A game against the computer." />
+      <ChoiceGroup label="Engine level" value={level} onChange={setLevel} choices={LEVEL_CHOICES} />
+      <ChoiceGroup
+        label="Your color against the engine"
+        value={color}
+        onChange={setColor}
+        choices={COLOR_CHOICES}
+        swatches
+      />
+      <Button size="lg" className="w-full" disabled={!welcomed} onClick={() => createRoom(color, level)}>
+        Play the engine
       </Button>
     </Card>
   );

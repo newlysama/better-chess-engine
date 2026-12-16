@@ -23,6 +23,14 @@ option(
     description : 'Whether we want to play the game in the console.'
 )
 
+# Speak the UCI protocol, to be used by chess GUIs and tools
+option(
+    'uci',
+    type        : 'boolean',
+    value       : false,
+    description : 'Whether we want to build the UCI engine (for chess GUIs and tools).'
+)
+
 # Run the online game server
 option(
     'server',

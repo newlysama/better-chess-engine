@@ -1,0 +1,73 @@
+import { expect, type Locator, type Page } from "@playwright/test";
+
+/**
+ * The home page : name, new game, join or watch a game.
+ */
+export class HomePage {
+  readonly page: Page;
+  readonly nameInput: Locator;
+  readonly saveName: Locator;
+  readonly createGame: Locator;
+  readonly codeInput: Locator;
+  readonly play: Locator;
+  readonly watch: Locator;
+
+  constructor(page: Page) {
+    this.page = page;
+    this.nameInput = page.getByLabel("Your name");
+    this.saveName = page.getByRole("button", { name: "Save" });
+    this.createGame = page.getByRole("button", { name: "Create a game" });
+    this.codeInput = page.getByLabel("Invitation code");
+    this.play = page.getByRole("button", { name: "Play", exact: true });
+    this.watch = page.getByRole("button", { name: "Watch", exact: true });
+  }
+
+  async goto() {
+    await this.page.goto("/");
+    // Connected once the "Create a game" button is enabled
+    await expect(this.createGame).toBeEnabled();
+  }
+
+  async setName(name: string) {
+    await this.nameInput.fill(name);
+    await this.saveName.click();
+    await expect(this.page.locator("header")).toContainText(name);
+  }
+
+  /**
+   * Create a game and return its invitation code.
+   */
+  async create(color: "White" | "Random" | "Black" = "White"): Promise<string> {
+    await this.page
+      .getByRole("radiogroup", { name: "Your color", exact: true })
+      .getByRole("radio", { name: color })
+      .click();
+    await this.createGame.click();
+    await this.page.waitForURL(/\/game\/[A-Z0-9]{6}$/);
+    return this.page.url().split("/").pop()!;
+  }
+
+  /**
+   * Start a game against the engine and return its code.
+   */
+  async playEngine(level: "Easy" | "Medium" | "Hard", color: "White" | "Random" | "Black" = "White"): Promise<string> {
+    await this.page.getByRole("radiogroup", { name: "Engine level" }).getByRole("radio", { name: level }).click();
+    await this.page
+      .getByRole("radiogroup", { name: "Your color against the engine" })
+      .getByRole("radio", { name: color })
+      .click();
+    await this.page.getByRole("button", { name: "Play the engine" }).click();
+    await this.page.waitForURL(/\/game\/[A-Z0-9]{6}$/);
+    return this.page.url().split("/").pop()!;
+  }
+
+  async join(code: string) {
+    await this.codeInput.fill(code);
+    await this.play.click();
+  }
+
+  async spectate(code: string) {
+    await this.codeInput.fill(code);
+    await this.watch.click();
+  }
+}

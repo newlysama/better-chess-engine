@@ -28,9 +28,14 @@ export const endReasonSchema = z.enum([
 ]);
 export type EndReason = z.infer<typeof endReasonSchema>;
 
+export const engineLevelSchema = z.enum(["easy", "medium", "hard"]);
+export type EngineLevel = z.infer<typeof engineLevelSchema>;
+
 export const playerSchema = z.object({
   name: z.string(),
   connected: z.boolean(),
+  ai: z.boolean().optional(), // The engine holds this seat
+  level: engineLevelSchema.optional(), // The engine's level
 });
 export type Player = z.infer<typeof playerSchema>;
 
@@ -73,7 +78,7 @@ export type ServerMessage = z.infer<typeof serverMessageSchema>;
  */
 export type ClientMessage =
   | { type: "hello"; name?: string; token?: string }
-  | { type: "create_room"; color: Color | "random"; opponent: "human" | "ai" }
+  | { type: "create_room"; color: Color | "random"; opponent: "human" | "ai"; level?: EngineLevel }
   | { type: "join_room"; code: string; as: "player" | "spectator" }
   | { type: "leave_room" }
   | { type: "move"; uci: string }

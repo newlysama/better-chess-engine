@@ -2,6 +2,7 @@
 
 #- Source File -#
 server_network_src = files(
+  'engine_pool.cpp',
   'session.cpp',
   'websocket_server.cpp'
 )

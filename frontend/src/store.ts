@@ -15,6 +15,7 @@ import {
   SESSION_TAKEN_OVER,
   type ClientMessage,
   type Color,
+  type EngineLevel,
   type Role,
   type RoomState,
   type ServerMessage,
@@ -35,7 +36,7 @@ interface AppState {
   takeOver: () => void;
   setName: (name: string) => void;
   navigate: (route: Route) => void;
-  createRoom: (color: Color | "random") => void;
+  createRoom: (color: Color | "random", engine?: EngineLevel) => void;
   joinRoom: (code: string, as: "player" | "spectator") => void;
   leaveRoom: () => void;
   play: (uci: string) => void;
@@ -218,8 +219,12 @@ export const useStore = create<AppState>()((set, get) => {
       }
     },
 
-    createRoom: (color) => {
-      send({ type: "create_room", color, opponent: "human" });
+    createRoom: (color, engine) => {
+      send(
+        engine
+          ? { type: "create_room", color, opponent: "ai", level: engine }
+          : { type: "create_room", color, opponent: "human" },
+      );
     },
 
     joinRoom: (code, as) => {

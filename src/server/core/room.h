@@ -19,6 +19,7 @@
 
 #include "engine/core/enums.h"
 #include "engine/game/game.h"
+#include "server/core/engine_player.h"
 
 namespace server::core
 {
@@ -241,6 +242,43 @@ namespace server::core
          */
         bool canClaimDraw() const noexcept;
 
+        /*----------------------------------------*
+         *                 ENGINE                 *
+         *----------------------------------------*/
+
+        /**
+         * @brief Seat the engine (a game against the engine).
+         *
+         * @param [in] color : the engine's color
+         * @param [in] level : the engine's level
+         * @return nothing / error message if the seat is taken
+         */
+        std::expected<void, std::string> seatEngine(engine::core::Color color, EngineLevel level) noexcept;
+
+        /**
+         * @brief Get the engine's color, if it plays in this room.
+         */
+        inline std::optional<engine::core::Color> getEngineColor() const noexcept
+        {
+            return this->getColorOf(ENGINE_TOKEN);
+        }
+
+        /**
+         * @brief Get the engine's level, if it plays in this room.
+         */
+        inline std::optional<EngineLevel> getEngineLevel() const noexcept
+        {
+            return m_engineLevel;
+        }
+
+        /**
+         * @brief Whether the engine must play now : the game is running, and it is its turn.
+         */
+        inline bool isEngineToMove() const noexcept
+        {
+            return m_phase == RoomPhase::PLAYING && this->getEngineColor() == m_game.m_state.m_sideToMove;
+        }
+
       private:
         /**
          * @brief Check that the game is running and that the token belongs to a seated player.
@@ -266,6 +304,7 @@ namespace server::core
         std::optional<engine::core::Color> m_drawOffer;                         // Color offering a draw
         std::optional<engine::core::Color> m_winner;                            // Winner, nothing on a draw
         EndReason m_endReason = EndReason::NONE;                                // Why the game ended
+        std::optional<EngineLevel> m_engineLevel;                               // Engine's level, if it plays
     };
 
     /**

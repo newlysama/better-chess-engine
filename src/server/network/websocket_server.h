@@ -17,6 +17,7 @@
 #include <vector>
 
 #include "server/core/lobby.h"
+#include "server/network/engine_pool.h"
 #include "server/network/session.h"
 
 namespace server::network
@@ -27,7 +28,8 @@ namespace server::network
      *
      * @details
      * Every handler runs on a single-threaded io_context, so the lobby is never accessed concurrently.
-     * Inactive rooms are purged every PURGE_INTERVAL.
+     * Inactive rooms are purged every PURGE_INTERVAL. The engine's moves are searched by an EnginePool,
+     * whose results come back to the io_context.
      */
     class WebSocketServer
     {
@@ -41,9 +43,10 @@ namespace server::network
          * @param [in] ioc      : the io_context running the server (single thread)
          * @param [in] endpoint : the address and port to listen on
          * @param [in] lobby    : the lobby handling the messages
+         * @param [in] engineThreads : threads searching the engine's moves (0 : one per core but one)
          */
         WebSocketServer(boost::asio::io_context& ioc, const boost::asio::ip::tcp::endpoint& endpoint,
-                        core::Lobby& lobby);
+                        core::Lobby& lobby, std::size_t engineThreads = 0);
 
         /**
          * @brief Default destructor.
@@ -85,12 +88,18 @@ namespace server::network
          */
         void dispatch(std::vector<core::Outgoing>&& messages);
 
+        /**
+         * @brief Hand the engine's moves requested by the lobby to the engine pool.
+         */
+        void submitEngineRequests();
+
         boost::asio::io_context& m_ioc;                                            // Server's io_context
         boost::asio::ip::tcp::acceptor m_acceptor;                                 // Listening socket
         boost::asio::steady_timer m_purgeTimer;                                    // Purge timer
         core::Lobby& m_lobby;                                                      // Lobby
         std::unordered_map<core::ConnectionId, std::weak_ptr<Session>> m_sessions; // Opened sessions
         core::ConnectionId m_nextId = 1;                                           // Next connection's id
+        EnginePool m_enginePool; // Engine's searches (last : its threads stop before the rest is destroyed)
     };
 
 } // namespace server::network
