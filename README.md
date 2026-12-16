@@ -79,10 +79,11 @@ For reference, it reaches depth 8 from the starting position in 1 second (about 
 A UCI build (`-Duci=true`) speaks the standard **UCI protocol** on stdin / stdout, so the engine can be used in chess GUIs (Cute Chess, Arena, En Croissant...) and played against other engines with match tools (fastchess, cutechess-cli), to measure its strength. See [Engine (UCI)](#engine-uci).
 
 ### 🖥️ Playable console interface
-A console mode (`-Dconsole=true`) renders the board with colored Unicode pieces inside an ASCII grid, and lets two human players play against each other:
+A console mode (`-Dconsole=true`) renders the board with colored Unicode pieces inside an ASCII grid, and lets you play against the engine (or two human players against each other, with `--pvp`):
+- Your color (white, black or random) and the engine's level (easy, medium or hard), asked at startup or given as options (`--white --easy`)
 - Moves entered as "from square + to square", e.g. `A2B3`
-- Undo the last move (`U`)
-- Offer a draw after the 50-move rule (`draw`)
+- Undo the last move (`U`), and the engine's answer
+- Claim (against the engine) or offer (to the other player) a draw after the 50-move rule (`draw`)
 - Interactive prompt for the promotion piece
 - Automatic end of game on checkmate and automatic draws
 - Online games, against browser or console players (`--connect`, see [How to play online](#how-to-play-online))
@@ -120,6 +121,7 @@ Engine tests (GoogleTest, `test_engine`) cover:
 - Incremental Zobrist hash, checked against the hash computed from scratch at every node of perft trees (`test_hash.cpp`)
 - Evaluation: balance, symmetry between a position and its mirror, material (`test_evaluation.cpp`)
 - Search: mates in 1 and 2, tactics, draws by insufficient material and repetition, legal principal variations, depth, time and nodes limits, stop from another thread (`test_search.cpp`)
+- The engine as a player: levels, chosen moves (`test_engine_player.cpp`)
 - UCI move notation (`test_uci.cpp`)
 - Game history, undo and end of game detection (`test_game_status.cpp`)
 - Move generation (`test_movegen.cpp`)
@@ -127,7 +129,9 @@ Engine tests (GoogleTest, `test_engine`) cover:
 
 UCI tests (GoogleTest, `test_uci`) cover the protocol: `go` parameters and time management, `position` parsing, `info` lines (centipawns and mates), and the engine's answers (handshake, searches, `go infinite` / `stop`, `quit`, errors).
 
-Server tests (GoogleTest, `test_server`) cover the rooms (seats, moves, draws, resignation: `test_room.cpp`), the lobby (the whole JSON protocol, reconnection, purge, games against the engine: `test_lobby.cpp`) and the engine as a player (levels, chosen moves: `test_engine_player.cpp`), without any network.
+Server tests (GoogleTest, `test_server`) cover the rooms (seats, moves, draws, resignation: `test_room.cpp`), the lobby (the whole JSON protocol, reconnection, purge, games against the engine: `test_lobby.cpp`) without any network.
+
+Options tests (GoogleTest, `test_options`) cover the console options: color, level, FEN and two-player mode, in any order, and the refused conflicts (`test_options.cpp`).
 
 Web interface tests (Vitest, `pnpm test`) cover the parsing of the server's messages, the display helpers (algebraic notation, material balance) and the routes.
 
@@ -193,7 +197,8 @@ better-chess-engine/
 ├── tests/
 │   ├── engine/                # GoogleTest unit tests (engine)
 │   ├── server/                # GoogleTest unit tests (rooms, lobby)
-│   └── uci/                   # GoogleTest unit tests (UCI protocol)
+│   ├── uci/                   # GoogleTest unit tests (UCI protocol)
+│   └── main/                  # GoogleTest unit tests (console options)
 ├── Dockerfile                 # Build environment image
 ├── Dockerfile.server          # Game server image
 ├── docker-compose.yml         # Server, web interface and build environment
@@ -310,7 +315,7 @@ The resulting executable is `build/src/main/chess`.
 ```bash
 meson setup build -Dmode=release -Dconsole=true -Dserver=true
 ninja -C build
-./build/src/main/chess                         # local game in the console
+./build/src/main/chess                         # local game against the engine, in the console
 ./build/src/main/chess --server --port 8080    # online server
 ./build/src/main/chess --connect ws://localhost:8080 --name alice   # play on a server, from the console
 ```
@@ -337,8 +342,11 @@ The options accepted by the `chess` executable depend on how it was built:
 
 | Option | Available in |
 |---|---|
-| *(none)*: start a game (or the server, in server-only builds) | `-Dconsole=true` builds |
-| `--fen <fen>` | `-Dconsole=true` builds |
+| *(none)*: start a game against the engine, asking your color and its level (or the server, in server-only builds) | `-Dconsole=true` builds |
+| `--white`, `--black` or `--random`: your color against the engine | `-Dconsole=true` builds |
+| `--easy`, `--medium` or `--hard`: the engine's level | `-Dconsole=true` builds |
+| `--pvp`: two players on the same console, no engine | `-Dconsole=true` builds |
+| `--fen <fen>`: start from a position, with any of the options above | `-Dconsole=true` builds |
 | `--server`: start the online server (optional in server-only builds, which always start it) | `-Dserver=true` builds |
 | `--address <ip>` (default `127.0.0.1`), `--port <port>` (default `8080`), after `--server` | `-Dserver=true` builds |
 | `--connect <url> [--name <name>] [--token <token>]`: play on an online server from the console | `-Dconsole=true -Dserver=true` builds |
@@ -346,11 +354,17 @@ The options accepted by the `chess` executable depend on how it was built:
 | `--bench <depth>` | every build except `-Dgenerate_magics=true` |
 
 ```bash
-# Start a game from the standard starting position (console build)
+# Play the engine: your color and its level are asked (console build)
 ./build/src/main/chess
 
-# Start a game from a custom FEN position (console build)
-./build/src/main/chess --fen "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"
+# Play White against the easy engine, without questions (options in any order)
+./build/src/main/chess --white --easy
+
+# Play the hard engine from a custom FEN position, with a random color
+./build/src/main/chess --fen "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1" --random --hard
+
+# Two players on the same console
+./build/src/main/chess --pvp
 
 # Run the performance benchmark (perft) at a given depth (1 to 10), console build or not
 ./build/src/main/chess --bench 6
@@ -674,16 +688,24 @@ To estimate its strength, play it against Stockfish limited to a given level (`s
 
 ## How to play (in the console)
 
-Once the game starts, the board is displayed and the program waits for input:
+By default, you play against the engine. The program asks your color (`white`, `black` or `random`) and the engine's level (`easy`, `medium` or `hard`), unless the options gave them (`--white --easy`, see [Usage](#usage)):
+
+| Level | How the engine plays |
+|---|---|
+| Easy | A shallow search (depth 2), and a random move one time out of five |
+| Medium | 0.5 s per move |
+| Hard | 1.5 s per move |
+
+Then the board is displayed. The engine plays its moves by itself (first, if it has White), and the program waits for yours:
 
 - **Play a move**: enter the starting square followed by the destination square, e.g. `A2B3` for a pawn push, or `E1G1` for White's kingside castle.
-- **Undo the last move**: type `U`.
-- **Offer a draw**: type `draw` (only available once the half-move clock without a capture or pawn push has reached 100, i.e. the 50-move rule); the opponent must answer `yes` or `no`.
+- **Undo the last move**: type `U`. Against the engine, your last move and its answer are undone: it's your turn again.
+- **Draw**: type `draw` (only available once the half-move clock without a capture or pawn push has reached 100, i.e. the 50-move rule). Against the engine, the game ends on a draw; between two players, the opponent must answer `yes` or `no`.
 - **Promotion**: if your move pushes a pawn to the last rank, the program will prompt you for the promotion piece (`queen`, `rook`, `bishop`, or `knight`).
 
 The game ends automatically on checkmate, and on the automatic draws (stalemate, insufficient material, fivefold repetition, 75-move rule).
 
-This section is about a local game, two players on the same console. To play online from the console, see [How to play online](#how-to-play-online).
+With `--pvp`, two players play on the same console, each one in turn. To play online from the console, see [How to play online](#how-to-play-online).
 
 ---
 
@@ -697,6 +719,7 @@ ninja -C build-test
 ./build-test/tests/test_engine
 ./build-test/tests/test_server
 ./build-test/tests/test_uci
+./build-test/tests/test_options
 ```
 
 Or via Meson's built-in test command:
