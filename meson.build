@@ -18,6 +18,7 @@ mode            = get_option('mode')
 generate_magics = get_option('generate_magics')
 console         = get_option('console')
 server          = get_option('server')
+uci             = get_option('uci')
 
 tbb_dep = dependency(
   'tbb',
@@ -107,6 +108,17 @@ if server == true
   else
     add_project_arguments(
       '-DRUN_SERVER',
+      language: 'cpp'
+    )
+  endif
+endif
+
+if uci == true
+  if generate_magics == true or console == true or server == true or mode == 'test'
+    error('Cannot use uci with generate_magics / console / server options or test build mode.')
+  else
+    add_project_arguments(
+      '-DRUN_UCI',
       language: 'cpp'
     )
   endif

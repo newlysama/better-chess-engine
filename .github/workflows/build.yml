@@ -14,8 +14,17 @@ jobs:
         console: [ true, false ]
         server: [ true, false ]
         generate_magics: [ true, false ]
+        uci: [ true, false ]
 
         exclude:
+          - uci: true
+            console: true
+          - uci: true
+            server: true
+          - uci: true
+            generate_magics: true
+          - uci: true
+            mode: test
           - server: true
             generate_magics: true
           - mode: test
@@ -50,6 +59,9 @@ jobs:
           if [[ "${{ matrix.generate_magics }}" == "true" ]]; then
             opts="$opts -Dgenerate_magics=true"
           fi
+          if [[ "${{ matrix.uci }}" == "true" ]]; then
+            opts="$opts -Duci=true"
+          fi
           meson setup build $opts
 
       - name: Ninja Build
@@ -66,6 +78,17 @@ jobs:
           if [[ "${{ matrix.mode }}" == "test" ]]; then
             ./build/tests/test_engine
             ./build/tests/test_server
+            ./build/tests/test_uci
+          fi
+
+      - name: UCI smoke test
+        run: |
+          if [[ "${{ matrix.uci }}" == "true" ]]; then
+            output=$(printf 'uci\nisready\nposition startpos moves e2e4\ngo depth 4\n' | timeout 30 ./build/src/main/chess)
+            echo "$output"
+            grep -q '^uciok$' <<< "$output"
+            grep -q '^readyok$' <<< "$output"
+            grep -qE '^bestmove [a-h][1-8][a-h][1-8]' <<< "$output"
           fi
   frontend:
     runs-on: ubuntu-24.04
