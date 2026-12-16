@@ -4,7 +4,7 @@
  * @copyright Copyright 2025 Better Chess Engine
  * @par       This project is released under the MIT License
  *
- * @brief Implementation of the game loop in console mode.
+ * @brief Implementation of the game loop in console mode : against the engine, or between two players.
  */
 
 #include "main/console_runner/console_runner.h"
@@ -23,6 +23,7 @@ namespace console_runner
     using namespace ui::console;
     using namespace engine::core;
     using namespace engine::game;
+    using engine::search::EngineLevel;
 
     ConsoleRunner::ConsoleRunner() noexcept
         : m_game(Game{})
@@ -165,6 +166,15 @@ namespace console_runner
     {
         LOG_INFO("Player {} is calling a draw", utils::toString(m_game.m_state.m_sideToMove));
 
+        // Against the engine, the 50-move rule is a right : no need for its agreement
+        if (m_engineColor.has_value() && m_game.m_state.m_halfMoveClock >= 100)
+        {
+            LOG_INFO("The player claimed the 50-move rule against the engine");
+            std::println("Game ended on a draw (50-move rule)");
+
+            return true;
+        }
+
         if (m_game.m_state.m_halfMoveClock >= 100)
         {
             while (true)
@@ -203,17 +213,190 @@ namespace console_runner
         }
     }
 
+    std::optional<Color> ConsoleRunner::askColor() noexcept
+    {
+        std::string input;
+        std::print("Play as white, black or random ? ");
+
+        while (true)
+        {
+            if (!(std::cin >> input))
+            {
+                LOG_INFO("Console input closed");
+                return std::nullopt;
+            }
+
+            if (input == "white")
+                return Color::WHITE;
+            if (input == "black")
+                return Color::BLACK;
+            if (input == "random")
+                return std::bernoulli_distribution(0.5)(m_random) ? Color::WHITE : Color::BLACK;
+
+            std::print("Invalid color: [{}], please enter white, black or random : ", input);
+        }
+    }
+
+    std::optional<EngineLevel> ConsoleRunner::askLevel() const noexcept
+    {
+        std::string input;
+        std::print("Engine level, easy, medium or hard ? ");
+
+        while (true)
+        {
+            if (!(std::cin >> input))
+            {
+                LOG_INFO("Console input closed");
+                return std::nullopt;
+            }
+
+            std::optional<EngineLevel> level = engine::search::parseEngineLevel(input);
+            if (level.has_value())
+            {
+                return level;
+            }
+
+            std::print("Invalid level: [{}], please enter easy, medium or hard : ", input);
+        }
+    }
+
+    bool ConsoleRunner::isEngineToMove() const noexcept
+    {
+        return m_engineColor.has_value() && m_engineColor.value() == m_game.m_state.m_sideToMove;
+    }
+
+    bool ConsoleRunner::playEngineMove() noexcept
+    {
+        const std::string name = engine::search::engineName(m_engineLevel);
+        std::println("{} is thinking...", name);
+
+        std::optional<Move> move = engine::search::chooseEngineMove(*m_searcher, m_game, m_engineLevel, m_random);
+
+        if (!move)
+        {
+            LOG_ERROR("The engine found no move to play");
+            return false;
+        }
+
+        auto played = m_game.playMove(move.value());
+
+        if (!played)
+        {
+            LOG_ERROR("The engine's move was refused: {}", played.error());
+            return false;
+        }
+
+        LOG_INFO("{} played {}", name, move->toUci());
+
+        ConsoleUI::RenderState(m_game.m_state);
+        std::println("{} played {}", name, move->toUci());
+
+        return true;
+    }
+
+    bool ConsoleRunner::announceResult() const noexcept
+    {
+        GameStatus status = m_game.getStatus();
+
+        if (status == GameStatus::CHECKMATE)
+        {
+            // The side to move is the one that got checkmated
+            Color winner = m_game.m_state.getEnemyColor();
+            LOG_INFO("{} team won the game.", utils::toString(winner));
+
+            if (!m_engineColor.has_value())
+            {
+                std::println("{} team won the game !", utils::toString(winner));
+            }
+            else if (winner == m_engineColor.value())
+            {
+                std::println("{} won the game !", engine::search::engineName(m_engineLevel));
+            }
+            else
+            {
+                std::println("You won the game !");
+            }
+
+            return true;
+        }
+
+        if (status != GameStatus::ONGOING)
+        {
+            LOG_INFO("Game ended on a draw: {}", utils::toString(status));
+            std::println("Game ended on a draw ({})", utils::toString(status));
+
+            return true;
+        }
+
+        return false;
+    }
+
     void ConsoleRunner::runGame() noexcept
     {
         // Load UI header
         ConsoleUI::loadHeader();
 
+        this->playLoop();
+    }
+
+    void ConsoleRunner::runEngineGame(std::optional<Color> color, std::optional<EngineLevel> level) noexcept
+    {
+        // Load UI header
+        ConsoleUI::loadHeader();
+
+        // Ask what the options did not give
+        if (!color)
+        {
+            color = this->askColor();
+        }
+
+        if (color && !level)
+        {
+            level = this->askLevel();
+        }
+
+        if (!color || !level)
+        {
+            std::println("\nInput closed, leaving the game.");
+            return;
+        }
+
+        m_engineColor = color.value() == Color::WHITE ? Color::BLACK : Color::WHITE;
+        m_engineLevel = level.value();
+        m_searcher = std::make_unique<engine::search::Searcher>();
+
+        LOG_INFO("Game against {} : the player has {}", engine::search::engineName(m_engineLevel),
+                 utils::toString(color.value()));
+        std::println("You play {} against {}", utils::toString(color.value()),
+                     engine::search::engineName(m_engineLevel));
+
+        this->playLoop();
+    }
+
+    void ConsoleRunner::playLoop() noexcept
+    {
         // Print initial state
         ConsoleUI::RenderState(m_game.m_state);
         bool canUndo = false;
 
+        // The game may start over (FEN)
+        if (this->announceResult())
+        {
+            return;
+        }
+
         while (true)
         {
+            if (this->isEngineToMove())
+            {
+                if (!this->playEngineMove() || this->announceResult())
+                {
+                    return;
+                }
+
+                continue;
+            }
+
             std::optional<std::string> input = this->askInput();
 
             if (!input)
@@ -233,8 +416,19 @@ namespace console_runner
                 }
                 else
                 {
+                    // Against the engine, also undo its answer : the player plays again
                     m_game.undoMove();
                     canUndo = false;
+
+                    if (m_engineColor.has_value())
+                    {
+                        m_game.undoMove();
+
+                        ConsoleUI::RenderState(m_game.m_state);
+                        std::println("Your last move and the engine's answer have been reversed");
+
+                        continue;
+                    }
 
                     ConsoleUI::RenderState(m_game.m_state);
                     std::println("Last move have been reversed");
@@ -293,22 +487,8 @@ namespace console_runner
             // Print new state
             ConsoleUI::RenderState(m_game.m_state);
 
-            GameStatus status = m_game.getStatus();
-
-            if (status == GameStatus::CHECKMATE)
+            if (this->announceResult())
             {
-                // The side to move is the one that got checkmated
-                Color winner = m_game.m_state.getEnemyColor();
-                LOG_INFO("{} team won the game.", utils::toString(winner));
-                std::println("{} team won the game !", utils::toString(winner));
-
-                return;
-            }
-            else if (status != GameStatus::ONGOING)
-            {
-                LOG_INFO("Game ended on a draw: {}", utils::toString(status));
-                std::println("Game ended on a draw ({})", utils::toString(status));
-
                 return;
             }
         }
