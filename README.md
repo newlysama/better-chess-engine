@@ -4,7 +4,7 @@ A chess engine written in **C++23**, built around **bitboards** and **magic bitb
 
 > ♟️ **Play now: [better-than-chess.pro](https://better-than-chess.pro)**: create a game, send the invitation link to a friend, and play. No account needed.
 
-> ⚠️ **Before you start**: this repository is a **rules and move-generation engine**, not (yet) an artificial intelligence. There is no evaluation function and no search algorithm (minimax / alpha-beta): games are played between two humans, online (in a browser or the console) or locally, in the console.
+> ⚠️ **Before you start**: the engine can now evaluate positions and search for the best move (see [Evaluation and search](#-evaluation-and-search)), but this AI can't be played against yet: games are played between two humans, online (in a browser or the console) or locally, in the console.
 
 ---
 
@@ -63,6 +63,17 @@ A position can be initialized from a standard **FEN** string, with strict valida
 ### 🔤 UCI move notation
 Moves can be converted to and from **UCI** notation (`e2e4`, `e7e8q`), with explicit error messages for malformed or illegal moves.
 
+### 🤖 Evaluation and search
+The engine can find the best move of a position (`src/engine/search/`), the first building block of the AI:
+- **Evaluation** (`evaluate`): material and piece-square tables (PeSTO), with middle game and end game values blended according to the material left (tapered evaluation)
+- **Search** (`Searcher`): negamax with alpha-beta pruning (principal variation search), iterative deepening, quiescence search on captures and promotions, check extension
+- **Move ordering**: transposition table move, captures by MVV-LVA, promotions, killer moves, history heuristic
+- **Transposition table**: fixed size cache of the searched positions, indexed by the incremental Zobrist hash
+- **Draws**: repetitions (including the game's history), 50-move rule, insufficient material
+- **Limits**: depth, time, number of nodes, or `stop()` from another thread; a legal move is always returned
+
+For reference, it reaches depth 8 from the starting position in 1 second (about 4 million nodes per second, on the development machine).
+
 ### 🖥️ Playable console interface
 A console mode (`-Dconsole=true`) renders the board with colored Unicode pieces inside an ASCII grid, and lets two human players play against each other:
 - Moves entered as "from square + to square", e.g. `A2B3`
@@ -101,6 +112,8 @@ Engine tests (GoogleTest, `test_engine`) cover:
 - FEN parsing (`test_fen_constructor.cpp`) and export (`test_fen_export.cpp`)
 - Make/unmake symmetry through the search stack (`test_make_unmake.cpp`)
 - Incremental Zobrist hash, checked against the hash computed from scratch at every node of perft trees (`test_hash.cpp`)
+- Evaluation: balance, symmetry between a position and its mirror, material (`test_evaluation.cpp`)
+- Search: mates in 1 and 2, tactics, draws by insufficient material and repetition, legal principal variations, depth, time and nodes limits, stop from another thread (`test_search.cpp`)
 - UCI move notation (`test_uci.cpp`)
 - Game history, undo and end of game detection (`test_game_status.cpp`)
 - Move generation (`test_movegen.cpp`)
@@ -128,7 +141,7 @@ A GitHub Actions pipeline (`.github/workflows/build.yml`) automatically builds t
 - **Persistence**: games are kept in memory only: restarting the server ends the running games, and finished games aren't saved.
 - **Accounts and rating**: players are anonymous (a name per session).
 - **TLS in the console client**: it only supports `ws://`, so it can't connect to a server deployed behind HTTPS, like [better-than-chess.pro](https://better-than-chess.pro).
-- **AI / automated opponent**: no search algorithm (minimax, alpha-beta, MCTS, etc.) or position evaluation function exists yet. The engine produces legal moves but doesn't "choose" a move for you.
+- **Playing against the AI**: the engine can search for the best move, but it isn't available in the console, the UCI protocol nor the online server yet.
 
 ---
 
@@ -142,6 +155,7 @@ better-chess-engine/
 │   │   ├── board/          # Bitboards, masks, magic numbers, State
 │   │   ├── core/           # Enums (Piece, Color, MoveType...), types, constants
 │   │   ├── game/            # Game (make/unmake), Move, MoveList (generation)
+│   │   ├── search/          # Evaluation, search, transposition table (the AI)
 │   │   ├── magics_generator/# Magic number generation
 │   │   └── benchmark/       # Parallelized perft benchmark (TBB)
 │   ├── client/              # WebSocket client (online console mode)
