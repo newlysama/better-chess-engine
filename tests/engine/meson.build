@@ -2,6 +2,7 @@
 
 #- Source File -#
 tests_engine_src = files(
+    'test_evaluation.cpp',
     'test_fen_constructor.cpp',
     'test_fen_export.cpp',
     'test_game_status.cpp',
@@ -9,6 +10,7 @@ tests_engine_src = files(
     'test_make_unmake.cpp',
     'test_movegen.cpp',
     'test_perft.cpp',
+    'test_search.cpp',
     'test_uci.cpp'
 )
 

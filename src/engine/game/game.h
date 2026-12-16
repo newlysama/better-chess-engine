@@ -210,6 +210,17 @@ namespace engine::game
         }
 
         /**
+         * @brief Get the hash of each position reached with playMove(), in order : the starting position first,
+         * the current position last. Used to detect repetitions.
+         *
+         * @return const std::vector<uint64_t>& : the hashes
+         */
+        inline const std::vector<uint64_t>& getHashHistory() const noexcept
+        {
+            return m_hashHistory;
+        }
+
+        /**
          * @brief Get the Zobrist hash of the current position, kept up to date by makeMove() / unmakeMove().
          * The en passant file is only hashed if an en passant capture is legal,
          * so the legal moves list must be up to date.
