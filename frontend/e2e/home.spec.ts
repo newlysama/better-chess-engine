@@ -35,11 +35,6 @@ test.describe("Home page", () => {
     await expect(home.page).toHaveURL(/\/$/);
   });
 
-  test("doesn't offer to play the engine yet", async ({ newPlayer }) => {
-    const { home } = await newPlayer("alice");
-    await expect(home.page.getByRole("button", { name: "Not available yet" })).toBeDisabled();
-  });
-
   test("sends unknown paths and invalid game links home", async ({ page }) => {
     await page.goto("/nowhere");
     await expect(page.getByRole("button", { name: "Create a game" })).toBeVisible();
