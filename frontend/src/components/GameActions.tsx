@@ -27,6 +27,8 @@ export function GameActions({ room, color }: { room: RoomState; color: Color }) 
   }, [confirmResign]);
 
   const opponentOffers = room.drawOffer !== null && room.drawOffer !== color;
+  // The engine refuses draw offers
+  const againstEngine = room.players[color === "white" ? "black" : "white"]?.ai === true;
   const youOffer = room.drawOffer === color;
   const opponentName = room.players[color === "white" ? "black" : "white"]?.name ?? "Your opponent";
 
@@ -57,11 +59,13 @@ export function GameActions({ room, color }: { room: RoomState; color: Color }) 
         </Button>
       )}
 
-      <div className="grid grid-cols-2 gap-2">
-        <Button onClick={offerDraw} disabled={youOffer || opponentOffers}>
-          <Handshake className="h-4 w-4" />
-          {youOffer ? "Draw offered" : "Offer a draw"}
-        </Button>
+      <div className={againstEngine ? "grid grid-cols-1 gap-2" : "grid grid-cols-2 gap-2"}>
+        {!againstEngine && (
+          <Button onClick={offerDraw} disabled={youOffer || opponentOffers}>
+            <Handshake className="h-4 w-4" />
+            {youOffer ? "Draw offered" : "Offer a draw"}
+          </Button>
+        )}
         {confirmResign ? (
           <Button
             variant="danger"

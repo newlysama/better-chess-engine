@@ -54,6 +54,23 @@ describe("parseServerMessage", () => {
     expect(message?.type === "state" && message.room.result).toEqual({ winner: null, reason: "agreement" });
   });
 
+  it("parses the engine's seat", () => {
+    const engine = {
+      ...STATE,
+      room: {
+        ...STATE.room,
+        players: { ...STATE.room.players, black: { name: "Engine (Hard)", connected: true, ai: true, level: "hard" } },
+      },
+    };
+    const message = parseServerMessage(JSON.stringify(engine));
+    expect(message?.type === "state" && message.room.players.black).toEqual({
+      name: "Engine (Hard)",
+      connected: true,
+      ai: true,
+      level: "hard",
+    });
+  });
+
   it("rejects invalid messages", () => {
     expect(parseServerMessage("not json")).toBeNull();
     expect(parseServerMessage("[]")).toBeNull();
