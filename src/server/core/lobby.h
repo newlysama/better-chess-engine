@@ -38,6 +38,18 @@ namespace server::core
     };
 
     /**
+     * @struct EngineRequest
+     * @brief The engine must play a move in a room : to be searched away from the network thread.
+     */
+    struct EngineRequest
+    {
+        std::string code;        // Room's code
+        std::uint64_t id;        // Request id : the answer is ignored if the room moved on meanwhile
+        engine::game::Game game; // Copy of the game, the engine to move
+        EngineLevel level;       // Engine's level
+    };
+
+    /**
      * @class Lobby
      * @brief Handles the players' sessions and rooms, and implements the JSON protocol.
      *
@@ -51,7 +63,8 @@ namespace server::core
      *
      * Client -> server :
      * - hello       : {"token"?: string, "name"?: string}
-     * - create_room : {"color"?: "white" | "black" | "random", "opponent"?: "human" | "ai"}
+     * - create_room : {"color"?: "white" | "black" | "random", "opponent"?: "human" | "ai",
+     *                  "level"?: "easy" | "medium" | "hard"}
      * - join_room   : {"code": string, "as"?: "player" | "spectator"}
      * - leave_room, resign, offer_draw, accept_draw, decline_draw, claim_draw : {}
      * - move        : {"uci": string}
@@ -62,6 +75,9 @@ namespace server::core
      * - room_left   : {}
      * - state       : {"room": {...}}, sent to every connected participant after each change
      * - error       : {"message": string}
+     *
+     * Games against the engine : when the engine must play, the lobby records an EngineRequest, to be taken
+     * with takeEngineRequests() and searched elsewhere. The answer comes back through onEngineMove().
      */
     class Lobby
     {
@@ -69,8 +85,9 @@ namespace server::core
         // Time after which an inactive room / disconnected player is removed
         static constexpr std::chrono::minutes INACTIVITY_TIMEOUT{10};
 
-        static constexpr std::size_t MAX_NAME_SIZE = 24; // Maximum player name size (bytes)
-        static constexpr std::size_t CODE_SIZE = 6;      // Room code size
+        static constexpr std::size_t MAX_NAME_SIZE = 24;    // Maximum player name size (bytes)
+        static constexpr std::size_t CODE_SIZE = 6;         // Room code size
+        static constexpr std::size_t MAX_ENGINE_GAMES = 32; // Running games against the engine, at most
 
         /**
          * @brief Default constructor.
@@ -111,6 +128,26 @@ namespace server::core
          */
         std::size_t purge(Clock::time_point now);
 
+        /**
+         * @brief Take the engine's moves to search (each request is given once).
+         *
+         * @return std::vector<EngineRequest> : the requests made since the last call
+         */
+        std::vector<EngineRequest> takeEngineRequests();
+
+        /**
+         * @brief Play the engine's move found for a request.
+         * Ignored if the request is outdated (resignation, removed room...).
+         *
+         * @param [in] code : the room's code
+         * @param [in] id   : the request's id
+         * @param [in] uci  : the move found (nothing if the engine had no move)
+         * @param [in] now  : current time
+         * @return std::vector<Outgoing> : the messages to send
+         */
+        std::vector<Outgoing> onEngineMove(const std::string& code, std::uint64_t id, std::optional<std::string> uci,
+                                           Clock::time_point now = Clock::now());
+
         inline std::size_t getRoomsCount() const noexcept
         {
             return m_rooms.size();
@@ -141,8 +178,9 @@ namespace server::core
          */
         struct RoomEntry
         {
-            Room room;                      // The room
-            Clock::time_point lastActivity; // Last activity
+            Room room;                       // The room
+            Clock::time_point lastActivity;  // Last activity
+            std::uint64_t engineRequest = 0; // Engine's request being searched (0 : none)
         };
 
         // Context of the message being handled
@@ -223,6 +261,16 @@ namespace server::core
         /**
          * @brief Generate a random room code, not used by any room.
          */
+        /**
+         * @brief Request the engine's move if it must play in a room (and no request is pending).
+         */
+        void scheduleEngine(RoomEntry& entry);
+
+        /**
+         * @brief Count the running games against the engine.
+         */
+        std::size_t countEngineGames() const noexcept;
+
         std::string generateCode() const;
 
         /**
@@ -241,6 +289,8 @@ namespace server::core
         std::unordered_map<ConnectionId, std::string> m_connections; // Connection -> player token
         std::unordered_map<std::string, Player> m_players;           // Token -> player
         std::unordered_map<std::string, RoomEntry> m_rooms;          // Code -> room
+        std::vector<EngineRequest> m_engineRequests;                 // Engine's moves to search
+        std::uint64_t m_nextEngineRequest = 1;                       // Next request id
     };
 
 } // namespace server::core
