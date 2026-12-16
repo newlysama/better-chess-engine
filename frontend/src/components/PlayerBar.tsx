@@ -39,6 +39,7 @@ export function PlayerBar({ color, player, isYou, isTurn, extra, advantage }: Pl
             {player ? player.name : "Waiting for a player…"}
           </span>
           {isYou && <span className="rounded bg-amber-400/15 px-1.5 text-xs font-medium text-amber-300">you</span>}
+          {player?.ai && <span className="rounded bg-sky-400/15 px-1.5 text-xs font-medium text-sky-300">engine</span>}
           {player && !player.connected && (
             <span className="rounded bg-red-500/15 px-1.5 text-xs font-medium text-red-300">disconnected</span>
           )}

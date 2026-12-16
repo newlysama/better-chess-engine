@@ -38,8 +38,25 @@ export class HomePage {
    * Create a game and return its invitation code.
    */
   async create(color: "White" | "Random" | "Black" = "White"): Promise<string> {
-    await this.page.getByRole("radio", { name: color }).click();
+    await this.page
+      .getByRole("radiogroup", { name: "Your color", exact: true })
+      .getByRole("radio", { name: color })
+      .click();
     await this.createGame.click();
+    await this.page.waitForURL(/\/game\/[A-Z0-9]{6}$/);
+    return this.page.url().split("/").pop()!;
+  }
+
+  /**
+   * Start a game against the engine and return its code.
+   */
+  async playEngine(level: "Easy" | "Medium" | "Hard", color: "White" | "Random" | "Black" = "White"): Promise<string> {
+    await this.page.getByRole("radiogroup", { name: "Engine level" }).getByRole("radio", { name: level }).click();
+    await this.page
+      .getByRole("radiogroup", { name: "Your color against the engine" })
+      .getByRole("radio", { name: color })
+      .click();
+    await this.page.getByRole("button", { name: "Play the engine" }).click();
     await this.page.waitForURL(/\/game\/[A-Z0-9]{6}$/);
     return this.page.url().split("/").pop()!;
   }

@@ -17,11 +17,17 @@ namespace server::network
     namespace asio = boost::asio;
     using tcp = asio::ip::tcp;
 
-    WebSocketServer::WebSocketServer(asio::io_context& ioc, const tcp::endpoint& endpoint, core::Lobby& lobby)
+    WebSocketServer::WebSocketServer(asio::io_context& ioc, const tcp::endpoint& endpoint, core::Lobby& lobby,
+                                     std::size_t engineThreads)
         : m_ioc(ioc)
         , m_acceptor(ioc)
         , m_purgeTimer(ioc)
         , m_lobby(lobby)
+        , m_enginePool(ioc, engineThreads,
+                       [this](const std::string& code, std::uint64_t id, std::optional<std::string> uci) {
+                           this->dispatch(m_lobby.onEngineMove(code, id, std::move(uci)));
+                           this->submitEngineRequests();
+                       })
     {
         m_acceptor.open(endpoint.protocol());
         m_acceptor.set_option(asio::socket_base::reuse_address(true));
@@ -51,6 +57,7 @@ namespace server::network
     void WebSocketServer::onSessionMessage(core::ConnectionId id, std::string_view text)
     {
         this->dispatch(m_lobby.onMessage(id, text));
+        this->submitEngineRequests();
     }
 
     void WebSocketServer::onSessionClosed(core::ConnectionId id)
@@ -100,6 +107,14 @@ namespace server::network
 
             this->schedulePurge();
         });
+    }
+
+    void WebSocketServer::submitEngineRequests()
+    {
+        for (core::EngineRequest& request : m_lobby.takeEngineRequests())
+        {
+            m_enginePool.submit(std::move(request));
+        }
     }
 
     void WebSocketServer::dispatch(std::vector<core::Outgoing>&& messages)

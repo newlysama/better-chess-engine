@@ -202,6 +202,8 @@ function StatusLine({
     text = "Game over";
   } else if (pending) {
     text = "Sending your move…";
+  } else if (room.players[room.sideToMove]?.ai) {
+    text = "The engine is thinking…";
   } else if (myColor) {
     text = room.sideToMove === myColor ? "Your turn" : "Your opponent's turn";
   } else {

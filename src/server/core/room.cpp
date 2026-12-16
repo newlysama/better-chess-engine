@@ -82,6 +82,16 @@ namespace server::core
         return std::expected<void, std::string>{};
     }
 
+    std::expected<void, std::string> Room::seatEngine(Color color, EngineLevel level) noexcept
+    {
+        std::expected<void, std::string> seated = this->takeSeat(ENGINE_TOKEN, color);
+        if (seated)
+        {
+            m_engineLevel = level;
+        }
+        return seated;
+    }
+
     std::optional<Color> Room::getFreeSeat() const noexcept
     {
         for (Color color : {Color::WHITE, Color::BLACK})
@@ -207,6 +217,11 @@ namespace server::core
         if (m_drawOffer == color.value())
         {
             return std::unexpected("You already offered a draw");
+        }
+
+        if (this->getEngineColor() == opponentOf(color.value()))
+        {
+            return std::unexpected("The engine doesn't accept draw offers");
         }
 
         // Both players want a draw

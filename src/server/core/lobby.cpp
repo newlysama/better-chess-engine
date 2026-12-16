@@ -183,6 +183,51 @@ namespace server::core
         return removed;
     }
 
+    std::vector<EngineRequest> Lobby::takeEngineRequests()
+    {
+        return std::exchange(m_engineRequests, {});
+    }
+
+    std::vector<Outgoing> Lobby::onEngineMove(const std::string& code, std::uint64_t id, std::optional<std::string> uci,
+                                              Clock::time_point now)
+    {
+        std::vector<Outgoing> out;
+
+        auto it = m_rooms.find(code);
+        if (it == m_rooms.end() || it->second.engineRequest != id)
+        {
+            SERVER_LOG_DEBUG("Room {}: outdated engine move {} ignored", code, id);
+            return out;
+        }
+
+        RoomEntry& entry = it->second;
+        entry.engineRequest = 0;
+
+        if (!entry.room.isEngineToMove())
+        {
+            return out;
+        }
+
+        if (!uci.has_value())
+        {
+            SERVER_LOG_ERROR("Room {}: the engine found no move", code);
+            return out;
+        }
+
+        std::expected<void, std::string> played = entry.room.playMove(ENGINE_TOKEN, uci.value());
+        if (!played)
+        {
+            SERVER_LOG_ERROR("Room {}: the engine's move {} was refused: {}", code, uci.value(), played.error());
+            return out;
+        }
+
+        entry.lastActivity = now;
+        this->broadcastState(entry.room, out);
+        this->scheduleEngine(entry);
+
+        return out;
+    }
+
     /*----------------------------------------*
      *                HANDLERS                *
      *----------------------------------------*/
@@ -268,15 +313,29 @@ namespace server::core
         Player& player = *ctx.player;
 
         std::string opponent = getString(ctx.message, "opponent").value_or("human");
-        if (opponent == "ai")
-        {
-            this->reject(ctx, "Playing against the AI is not available yet");
-            return;
-        }
-        if (opponent != "human")
+        if (opponent != "human" && opponent != "ai")
         {
             this->reject(ctx, std::format("Invalid opponent: {}", opponent));
             return;
+        }
+
+        const bool againstEngine = opponent == "ai";
+        std::optional<EngineLevel> level;
+        if (againstEngine)
+        {
+            std::string levelStr = getString(ctx.message, "level").value_or("medium");
+            level = parseEngineLevel(levelStr);
+            if (!level)
+            {
+                this->reject(ctx, std::format("Invalid level: {}", levelStr));
+                return;
+            }
+
+            if (this->countEngineGames() >= MAX_ENGINE_GAMES)
+            {
+                this->reject(ctx, "The engine is busy: too many games against it, try again later");
+                return;
+            }
         }
 
         std::string colorStr = getString(ctx.message, "color").value_or("random");
@@ -314,10 +373,22 @@ namespace server::core
         [[maybe_unused]] auto seated = entry.room.takeSeat(player.token, color);
         player.roomCode = code;
 
-        SERVER_LOG_INFO("Player {} created room {}", player.name, code);
+        if (againstEngine)
+        {
+            [[maybe_unused]] auto engineSeated =
+                entry.room.seatEngine(color == Color::WHITE ? Color::BLACK : Color::WHITE, level.value());
+
+            SERVER_LOG_INFO("Player {} created room {} against the engine ({}), game started", player.name, code,
+                            toString(level.value()));
+        }
+        else
+        {
+            SERVER_LOG_INFO("Player {} created room {}", player.name, code);
+        }
 
         ctx.out.push_back({ctx.connection, this->buildRoomJoined(entry.room, player.token)});
         this->broadcastState(entry.room, ctx.out);
+        this->scheduleEngine(entry);
     }
 
     void Lobby::handleJoinRoom(Context& ctx)
@@ -473,6 +544,7 @@ namespace server::core
 
         entry->lastActivity = ctx.now;
         this->broadcastState(room, ctx.out);
+        this->scheduleEngine(*entry);
     }
 
     /*----------------------------------------*
@@ -609,6 +681,18 @@ namespace server::core
             const std::optional<std::string>& seat = room.getSeat(color);
             std::string key{colorToString(color)};
 
+            if (seat == ENGINE_TOKEN && room.getEngineLevel().has_value())
+            {
+                const EngineLevel level = room.getEngineLevel().value();
+                players[key] = {
+                    {"name",      engineName(level)},
+                    {"connected", true             },
+                    {"ai",        true             },
+                    {"level",     toString(level)  }
+                };
+                continue;
+            }
+
             if (!seat.has_value() || !m_players.contains(seat.value()))
             {
                 players[key] = nullptr;
@@ -618,7 +702,8 @@ namespace server::core
             const Player& player = m_players.at(seat.value());
             players[key] = {
                 {"name",      player.name                                                       },
-                {"connected", player.connection.has_value() && player.roomCode == room.getCode()}
+                {"connected", player.connection.has_value() && player.roomCode == room.getCode()},
+                {"ai",        false                                                             }
             };
         }
 
@@ -683,6 +768,28 @@ namespace server::core
             {"message", message}
         }
             .dump();
+    }
+
+    void Lobby::scheduleEngine(RoomEntry& entry)
+    {
+        if (entry.engineRequest != 0 || !entry.room.isEngineToMove())
+        {
+            return;
+        }
+
+        entry.engineRequest = m_nextEngineRequest++;
+        m_engineRequests.push_back(
+            {entry.room.getCode(), entry.engineRequest, entry.room.getGame(), entry.room.getEngineLevel().value()});
+
+        SERVER_LOG_DEBUG("Room {}: engine move requested ({})", entry.room.getCode(), entry.engineRequest);
+    }
+
+    std::size_t Lobby::countEngineGames() const noexcept
+    {
+        return static_cast<std::size_t>(std::ranges::count_if(m_rooms, [](const auto& pair) {
+            const Room& room = pair.second.room;
+            return room.getEngineLevel().has_value() && room.getPhase() == RoomPhase::PLAYING;
+        }));
     }
 
     std::string Lobby::generateCode() const

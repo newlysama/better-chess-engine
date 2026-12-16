@@ -32,6 +32,9 @@ namespace server_runner
     {
         try
         {
+            // The engine's searches would flood the logs in debug builds (one line per explored move)
+            logging::get_logger()->set_level(spdlog::level::warn);
+
             // Single thread : the lobby is never accessed concurrently
             asio::io_context ioc{1};
             server::core::Lobby lobby;
