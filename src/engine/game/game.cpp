@@ -11,6 +11,7 @@
 
 #include <algorithm>
 #include <bit>
+#include <cassert>
 #include <exception>
 #include <format>
 
@@ -30,7 +31,7 @@ namespace engine::game
         , m_startFen(START_FEN)
     {
         m_moveList.generateAllMoves(m_state);
-        m_hashHistory.push_back(this->computeHash());
+        m_hashHistory.push_back(this->getHash());
     }
 
     Game::Game(const std::string& fenNotation)
@@ -62,7 +63,7 @@ namespace engine::game
         m_startFen = fenNotation;
         m_history.clear();
         m_hashHistory.clear();
-        m_hashHistory.push_back(this->computeHash());
+        m_hashHistory.push_back(this->getHash());
     }
 
     void Game::makeCapture(const Move& move, const Color& enemyColor, const Piece& enemyPiece) noexcept
@@ -95,8 +96,8 @@ namespace engine::game
 
     void Game::unmakeCapture(const Move& move, const UnmakeInfo& unmakeInfo) noexcept
     {
-        m_state.movePiece(move.getFromPiece(), move.getToSquare(), move.getFromSquare());
-        m_state.setPiece(unmakeInfo.capColor, unmakeInfo.capPiece, unmakeInfo.capSquare);
+        m_state.movePiece<false>(move.getFromPiece(), move.getToSquare(), move.getFromSquare());
+        m_state.setPiece<false>(unmakeInfo.capColor, unmakeInfo.capPiece, unmakeInfo.capSquare);
 
         LOG_INFO("Unmade {} {} ({}) capture on {} {} ({})", utils::toString(m_state.m_sideToMove),
                  utils::toString(move.getFromPiece()), utils::squareIndexToString(move.getFromSquare()),
@@ -135,22 +136,22 @@ namespace engine::game
     void Game::unmakeCastling(const Move& move) noexcept
     {
         // Move the king
-        m_state.movePiece(move.getFromPiece(), move.getToSquare(), move.getFromSquare());
+        m_state.movePiece<false>(move.getFromPiece(), move.getToSquare(), move.getFromSquare());
 
         // Move the rook
         switch (move.getCastlingType())
         {
         case Castling::WHITE_KING_SIDE:
-            m_state.movePiece(Piece::ROOK, 5, 7);
+            m_state.movePiece<false>(Piece::ROOK, 5, 7);
             break;
         case Castling::WHITE_QUEEN_SIDE:
-            m_state.movePiece(Piece::ROOK, 3, 0);
+            m_state.movePiece<false>(Piece::ROOK, 3, 0);
             break;
         case Castling::BLACK_KING_SIDE:
-            m_state.movePiece(Piece::ROOK, 61, 63);
+            m_state.movePiece<false>(Piece::ROOK, 61, 63);
             break;
         case Castling::BLACK_QUEEN_SIDE:
-            m_state.movePiece(Piece::ROOK, 59, 56);
+            m_state.movePiece<false>(Piece::ROOK, 59, 56);
             break;
         default:
             LOG_ERROR("Move castling type is invalid: {}", utils::toString(move.getCastlingType()));
@@ -173,8 +174,8 @@ namespace engine::game
 
     void Game::unmakeEnPassant(const Move& move, const UnmakeInfo& unmakeInfo) noexcept
     {
-        m_state.movePiece(move.getFromPiece(), move.getToSquare(), move.getFromSquare());
-        m_state.setPiece(unmakeInfo.capColor, Piece::PAWN, unmakeInfo.capSquare);
+        m_state.movePiece<false>(move.getFromPiece(), move.getToSquare(), move.getFromSquare());
+        m_state.setPiece<false>(unmakeInfo.capColor, Piece::PAWN, unmakeInfo.capSquare);
 
         LOG_INFO("Unmade En Passant");
     }
@@ -199,8 +200,8 @@ namespace engine::game
 
     void Game::unmakePromotion(const game::Move& move) noexcept
     {
-        m_state.unsetPiece(m_state.m_sideToMove, move.getPromotionPiece(), move.getToSquare());
-        m_state.setPiece(m_state.m_sideToMove, Piece::PAWN, move.getFromSquare());
+        m_state.unsetPiece<false>(m_state.m_sideToMove, move.getPromotionPiece(), move.getToSquare());
+        m_state.setPiece<false>(m_state.m_sideToMove, Piece::PAWN, move.getFromSquare());
 
         LOG_INFO("Unmade Promotion");
     }
@@ -268,7 +269,7 @@ namespace engine::game
         }
         else
         {
-            m_state.movePiece(move.getFromPiece(), move.getToSquare(), move.getFromSquare());
+            m_state.movePiece<false>(move.getFromPiece(), move.getToSquare(), move.getFromSquare());
         }
 
         m_state.m_castlingRights = unmakeInfo.prevCastlingRights;
@@ -284,6 +285,8 @@ namespace engine::game
         m_state.m_targetsBB = unmakeInfo.prevTargetsBB;
         m_state.m_checkersBB = unmakeInfo.prevCheckersBB;
         m_state.m_blockersBB = unmakeInfo.prevBlockersBB;
+
+        m_state.m_hash = unmakeInfo.prevHash;
     }
 
     std::expected<void, std::string> Game::playMove(const Move& move) noexcept
@@ -303,7 +306,8 @@ namespace engine::game
         m_moveList.generateAllMoves(m_state);
 
         m_history.push_back(move);
-        m_hashHistory.push_back(this->computeHash());
+        m_hashHistory.push_back(this->getHash());
+        assert(this->getHash() == this->computeHash() && "Incremental hash out of sync");
 
         return std::expected<void, std::string>{};
     }
@@ -467,43 +471,17 @@ namespace engine::game
         return knights == 0ULL && ((bishops & DARK_SQUARES) == 0ULL || (bishops & ~DARK_SQUARES) == 0ULL);
     }
 
-    uint64_t Game::computeHash() const noexcept
+    uint64_t Game::getEnPassantHash() const noexcept
     {
-        const zobrist::Keys& keys = zobrist::KEYS;
-        uint64_t hash = 0ULL;
-
-        for (Color color : {Color::WHITE, Color::BLACK})
-        {
-            for (int piece = Piece::PAWN; piece < Piece::N_PIECES; piece++)
-            {
-                uint64_t pieces = m_state.m_piecesBB[color][piece].m_data;
-
-                while (pieces)
-                {
-                    hash ^= keys.pieces[color][piece][std::countr_zero(pieces)];
-                    pieces &= pieces - 1;
-                }
-            }
-        }
-
-        if (m_state.m_sideToMove == Color::BLACK)
-        {
-            hash ^= keys.side;
-        }
-
-        hash ^= keys.castling[m_state.m_castlingRights & 0xF];
-
-        // Positions only differ by their en passant square if the capture is actually possible
         for (const Move& move : m_moveList)
         {
             if (move.getMoveType() == MoveType::EN_PASSANT)
             {
-                hash ^= keys.epFile[State::getFileIndex(m_state.m_epSquare)];
-                break;
+                return zobrist::KEYS.epFile[State::getFileIndex(m_state.m_epSquare)];
             }
         }
 
-        return hash;
+        return 0ULL;
     }
 
     std::size_t Game::countRepetitions() const noexcept
