@@ -3,6 +3,7 @@
 
 #- Source files -#
 search_src = files(
+  'engine_player.cpp',
   'evaluation.cpp',
   'search.cpp'
 )

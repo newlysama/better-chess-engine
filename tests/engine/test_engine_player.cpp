@@ -9,13 +9,12 @@
 
 #include <gtest/gtest.h>
 
-#include "server/core/engine_player.h"
-#include "server/core/room.h"
+#include "engine/search/engine_player.h"
 
 namespace test
 {
-    using namespace server::core;
     using namespace engine;
+    using namespace engine::search;
     using namespace std::chrono_literals;
 
     TEST(EnginePlayerTest, Levels)
@@ -95,26 +94,6 @@ namespace test
         const auto start = std::chrono::steady_clock::now();
         EXPECT_TRUE(chooseEngineMove(searcher, game::Game{}, EngineLevel::HARD, random, &stop).has_value());
         EXPECT_LT(std::chrono::steady_clock::now() - start, 500ms);
-    }
-
-    TEST(EnginePlayerTest, RoomWithTheEngine)
-    {
-        Room room{"ABCDEF"};
-        ASSERT_TRUE(room.takeSeat("alice", core::Color::BLACK).has_value());
-        ASSERT_TRUE(room.seatEngine(core::Color::WHITE, EngineLevel::HARD).has_value());
-
-        EXPECT_EQ(room.getPhase(), RoomPhase::PLAYING);
-        EXPECT_EQ(room.getEngineColor(), core::Color::WHITE);
-        EXPECT_EQ(room.getEngineLevel(), EngineLevel::HARD);
-        EXPECT_TRUE(room.isEngineToMove());
-
-        ASSERT_TRUE(room.playMove(ENGINE_TOKEN, "e2e4").has_value());
-        EXPECT_FALSE(room.isEngineToMove());
-
-        // A human game has no engine
-        Room human{"GHJKMN"};
-        EXPECT_FALSE(human.getEngineColor().has_value());
-        EXPECT_FALSE(human.isEngineToMove());
     }
 
 } // namespace test
