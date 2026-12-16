@@ -144,7 +144,9 @@ function Game({ room, role }: { room: RoomState; role: Role }) {
         <div className="flex items-center justify-between gap-2">
           <div>
             <div className="text-xs tracking-wide text-stone-500 uppercase">Game</div>
-            <div className="font-mono text-lg font-semibold text-amber-300">{room.code}</div>
+            <div className="font-mono text-lg font-semibold text-amber-300" data-testid="room-code">
+              {room.code}
+            </div>
           </div>
           <div className="flex items-center gap-1">
             <span className="mr-2 flex items-center gap-1 text-sm text-stone-400" title="Spectators">
@@ -208,7 +210,9 @@ function StatusLine({
 
   return (
     <div className="flex items-center justify-between rounded-lg bg-stone-950/40 px-3 py-2 text-sm">
-      <span className="font-medium">{text}</span>
+      <span className="font-medium" data-testid="status">
+        {text}
+      </span>
       {!live && <span className="text-xs text-amber-300">Browsing history</span>}
     </div>
   );
