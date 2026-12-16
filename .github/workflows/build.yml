@@ -79,6 +79,7 @@ jobs:
             ./build/tests/test_engine
             ./build/tests/test_server
             ./build/tests/test_uci
+            ./build/tests/test_options
           fi
 
       - name: UCI smoke test
@@ -89,6 +90,17 @@ jobs:
             grep -q '^uciok$' <<< "$output"
             grep -q '^readyok$' <<< "$output"
             grep -qE '^bestmove [a-h][1-8][a-h][1-8]' <<< "$output"
+          fi
+
+      - name: Console smoke test
+        run: |
+          if [[ "${{ matrix.console }}" == "true" && "${{ matrix.mode }}" != "test" ]]; then
+            output=$(printf 'e2e4\nu\nd2d4\n' | timeout 60 ./build/src/main/chess --white --easy)
+            echo "$output"
+            grep -q "You play WHITE against Engine (Easy)" <<< "$output"
+            grep -q "Your last move and the engine's answer have been reversed" <<< "$output"
+            [[ $(grep -cE '^Engine \(Easy\) played [a-h][1-8][a-h][1-8]' <<< "$output") -eq 2 ]]
+            grep -q "Input closed, leaving the game." <<< "$output"
           fi
   frontend:
     runs-on: ubuntu-24.04

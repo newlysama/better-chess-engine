@@ -85,7 +85,14 @@ static int run([[maybe_unused]] const options::Options& options)
         console_runner::ConsoleRunner runner =
             fen.has_value() ? console_runner::ConsoleRunner{fen.value()} : console_runner::ConsoleRunner{};
 
-        runner.runGame();
+        if (options.pvp)
+        {
+            runner.runGame();
+        }
+        else
+        {
+            runner.runEngineGame(options.color, options.level);
+        }
     }
     catch (const std::invalid_argument& e)
     {

@@ -2,6 +2,7 @@
 
 #- Source File -#
 tests_engine_src = files(
+    'test_engine_player.cpp',
     'test_evaluation.cpp',
     'test_fen_constructor.cpp',
     'test_fen_export.cpp',

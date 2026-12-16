@@ -13,9 +13,13 @@
 #include <cstdint>
 #include <expected>
 #include <optional>
+#include <random>
 #include <string>
 #include <string_view>
 #include <vector>
+
+#include "engine/core/enums.h"
+#include "engine/search/engine_player.h"
 
 // clang-format off
 namespace options
@@ -23,6 +27,9 @@ namespace options
     struct Options
     {
         std::optional<std::string> fen{};
+        std::optional<engine::core::Color> color{};          // Player's color against the engine (asked if not set)
+        std::optional<engine::search::EngineLevel> level{}; // Engine's level (asked if not set)
+        bool pvp{false};                                    // Two players on the same console, no engine
         bool benchmark{false};
         int benchmark_depth{0};
         bool server{false};
@@ -69,6 +76,86 @@ namespace options
         }
 
         return depth;
+    }
+
+    /**
+     * @brief Parse the options of a game in the console, in any order :
+     * [--fen <fen>] [--white | --black | --random] [--easy | --medium | --hard], or [--fen <fen>] --pvp.
+     * --random picks the player's color now.
+     *
+     * @param [in]      args  : the command-line arguments
+     * @param [in, out] opt   : the options to fill
+     * @param [in]      usage : the error message for an unknown option
+     * @return nothing / error message if an option is invalid, repeated or conflicting
+     */
+    inline std::expected<void, std::string> parseGameOptions(const std::vector<std::string>& args, Options& opt,
+                                                             const std::string& usage)
+    {
+        bool colorGiven = false;
+
+        for (std::size_t i = 0; i < args.size(); i++)
+        {
+            const std::string& arg = args[i];
+
+            if (arg == "--fen")
+            {
+                if (i + 1 >= args.size())
+                {
+                    return std::unexpected(usage);
+                }
+
+                if (opt.fen.has_value())
+                {
+                    return std::unexpected("Give one FEN only");
+                }
+
+                opt.fen = args[++i];
+            }
+            else if (arg == "--white" || arg == "--black" || arg == "--random")
+            {
+                if (colorGiven)
+                {
+                    return std::unexpected("Choose one color : --white, --black or --random");
+                }
+
+                colorGiven = true;
+
+                if (arg == "--random")
+                {
+                    std::random_device device;
+                    opt.color = std::bernoulli_distribution(0.5)(device) ? engine::core::Color::WHITE
+                                                                          : engine::core::Color::BLACK;
+                }
+                else
+                {
+                    opt.color = arg == "--white" ? engine::core::Color::WHITE : engine::core::Color::BLACK;
+                }
+            }
+            else if (arg.starts_with("--") && engine::search::parseEngineLevel(arg.substr(2)).has_value())
+            {
+                if (opt.level.has_value())
+                {
+                    return std::unexpected("Choose one level : --easy, --medium or --hard");
+                }
+
+                opt.level = engine::search::parseEngineLevel(arg.substr(2));
+            }
+            else if (arg == "--pvp")
+            {
+                opt.pvp = true;
+            }
+            else
+            {
+                return std::unexpected(usage);
+            }
+        }
+
+        if (opt.pvp && (colorGiven || opt.level.has_value()))
+        {
+            return std::unexpected("--pvp is a game between two players : it takes no color nor level");
+        }
+
+        return std::expected<void, std::string>{};
     }
 
     /**
@@ -157,9 +244,10 @@ namespace options
      *
      * - generate_magics builds take no option.
      * - Every other build accepts --bench <depth>.
-     * - Console builds also accept --fen <fen>, and start a game when no option is given.
+     * - Console builds start a game against the engine : [--fen <fen>] [--white | --black | --random]
+     *   [--easy | --medium | --hard] (what is not given is asked), or between two players : [--fen <fen>] --pvp.
      * - Server builds also accept [--server] [--address <ip>] [--port <port>], and start the server.
-     * - Console + server builds start a game by default ([--fen <fen>]), the server with
+     * - Console + server builds start a game by default (same options as console builds), the server with
      *   --server [--address <ip>] [--port <port>], or an online game in the console with
      *   --connect <url> [--name <name>] [--token <token>].
      * - UCI builds take no other option : they speak UCI on stdin / stdout.
@@ -191,18 +279,10 @@ namespace options
             }
 
             #if defined(RUN_SERVER) && defined(PLAY_CONSOLE)
-                const std::string usage = "Usage : ./chess [--fen <fen>] | --server [--address <ip>] [--port <port>] | "
+                const std::string usage = "Usage : ./chess [--fen <fen>] [--white | --black | --random] "
+                                          "[--easy | --medium | --hard] | [--fen <fen>] --pvp | "
+                                          "--server [--address <ip>] [--port <port>] | "
                                           "--connect <url> [--name <name>] [--token <token>] | --bench <depth>";
-
-                if (args.empty())
-                    return opt;
-
-                // --fen <FEN>
-                if (args.size() == 2 && args[0] == "--fen")
-                {
-                    opt.fen = std::string(args[1]);
-                    return opt;
-                }
 
                 // --connect <url> [--name <name>] [--token <token>]
                 if (args[0] == "--connect")
@@ -228,7 +308,14 @@ namespace options
                     return opt;
                 }
 
-                return std::unexpected(usage);
+                // A game in the console
+                auto parsed = parseGameOptions(args, opt, usage);
+                if (!parsed)
+                {
+                    return std::unexpected(parsed.error());
+                }
+
+                return opt;
             #elif defined(RUN_UCI)
                 if (!args.empty())
                 {
@@ -247,17 +334,16 @@ namespace options
 
                 return opt;
             #elif defined(PLAY_CONSOLE)
-                if (args.empty())
-                    return opt;
+                const std::string usage = "Usage : ./chess [--fen <fen>] [--white | --black | --random] "
+                                          "[--easy | --medium | --hard] | [--fen <fen>] --pvp | --bench <depth>";
 
-                // --fen <FEN>
-                if (args.size() == 2 && args[0] == "--fen")
+                auto parsed = parseGameOptions(args, opt, usage);
+                if (!parsed)
                 {
-                    opt.fen = std::string(args[1]);
-                    return opt;
+                    return std::unexpected(parsed.error());
                 }
 
-                return std::unexpected("Usage : ./chess [--fen <fen> | --bench <depth>]");
+                return opt;
             #else
                 return std::unexpected(
                     "Usage : ./chess --bench <depth> (build with -Dconsole=true, -Dserver=true or -Duci=true to play)");
