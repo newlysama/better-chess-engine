@@ -2,9 +2,9 @@
 
 A chess engine written in **C++23**, built around **bitboards** and **magic bitboards** for fast, rigorously tested legal move generation (validated via *perft*), and the online game built on top of it: a WebSocket game server, a web interface (React + TypeScript) and a console client. The project also includes a parallelized benchmark suite and a comprehensive test suite.
 
-> ♟️ **Play now: [better-than-chess.pro](https://better-than-chess.pro)**: create a game, send the invitation link to a friend, and play. No account needed.
+> ♟️ **Play now: [better-than-chess.pro](https://better-than-chess.pro)**: create a game and send the invitation link to a friend, or play the engine. No account needed.
 
-> ⚠️ **Before you start**: the engine can now evaluate positions and search for the best move (see [Evaluation and search](#-evaluation-and-search)), and play through the **UCI protocol** (chess GUIs, engine matches, see [Engine (UCI)](#engine-uci)). It can't be played against on the website yet: games there are played between two humans, online (in a browser or the console) or locally, in the console.
+> 🤖 **The AI**: the engine evaluates positions and searches for the best move (see [Evaluation and search](#-evaluation-and-search)). Play it on the website at three levels (easy, medium, hard), or use it in chess GUIs and engine matches through the **UCI protocol** (see [Engine (UCI)](#engine-uci)).
 
 ---
 
@@ -90,6 +90,7 @@ A console mode (`-Dconsole=true`) renders the board with colored Unicode pieces 
 ### 🌐 Online game server
 A server mode (`-Dserver=true`) lets anyone play online, with **JSON over WebSocket** (Boost.Beast), from the [web interface](#web-interface), the console (`--connect`, see [How to play online](#how-to-play-online)) or any WebSocket client:
 - Create a room and share its **invitation code**; the second player joins with it and the game starts
+- Or play **against the engine** (easy, medium or hard), which searches its moves on a pool of threads, away from the network thread
 - **Spectate** any game with the same code
 - Server-authoritative moves (UCI notation), resignation, draw offers and claims
 - Reconnection with a session token: a disconnected player keeps their seat
@@ -100,6 +101,7 @@ The protocol is documented in [`docs/server-protocol.md`](docs/server-protocol.m
 ### 🎨 Web interface
 A web interface (`frontend/`, **React + TypeScript**, Vite, Tailwind CSS) to play online from a browser:
 - Create a game (choose your color) and share its code, its invitation link or its spectator link
+- Play the engine: choose its level and your color
 - Moves by click or drag and drop, legal moves highlighted, promotion piece picker
 - Move list in algebraic notation, history browsing (buttons or arrow keys), material balance
 - Draw offers and claims, resignation, end of game
@@ -125,11 +127,11 @@ Engine tests (GoogleTest, `test_engine`) cover:
 
 UCI tests (GoogleTest, `test_uci`) cover the protocol: `go` parameters and time management, `position` parsing, `info` lines (centipawns and mates), and the engine's answers (handshake, searches, `go infinite` / `stop`, `quit`, errors).
 
-Server tests (GoogleTest, `test_server`) cover the rooms (seats, moves, draws, resignation: `test_room.cpp`) and the lobby (the whole JSON protocol, reconnection, purge: `test_lobby.cpp`), without any network.
+Server tests (GoogleTest, `test_server`) cover the rooms (seats, moves, draws, resignation: `test_room.cpp`), the lobby (the whole JSON protocol, reconnection, purge, games against the engine: `test_lobby.cpp`) and the engine as a player (levels, chosen moves: `test_engine_player.cpp`), without any network.
 
 Web interface tests (Vitest, `pnpm test`) cover the parsing of the server's messages, the display helpers (algebraic notation, material balance) and the routes.
 
-End-to-end tests (Playwright, `pnpm test:e2e`) play real games in real browsers, against the real game server: creating and joining games, moves by click and drag and drop, illegal moves, checkmate seen by the players and a spectator, promotion, history browsing, draw offers, resignation, reconnection after a reload, invitation links to started games, and a session moved to another tab.
+End-to-end tests (Playwright, `pnpm test:e2e`) play real games in real browsers, against the real game server: creating and joining games, moves by click and drag and drop, illegal moves, checkmate seen by the players and a spectator, promotion, history browsing, draw offers, resignation, reconnection after a reload, invitation links to started games, a session moved to another tab, and games against the engine.
 
 ### 📝 Logging (spdlog)
 The project uses **spdlog** for logging. In `debug`/`profile` mode, logs (trace level) are printed to the console; in `release`/`test` mode, only `warning`-level logs and above are kept, written to `logs/engine.log`.
@@ -147,7 +149,6 @@ A GitHub Actions pipeline (`.github/workflows/build.yml`) automatically builds t
 - **Persistence**: games are kept in memory only: restarting the server ends the running games, and finished games aren't saved.
 - **Accounts and rating**: players are anonymous (a name per session).
 - **TLS in the console client**: it only supports `ws://`, so it can't connect to a server deployed behind HTTPS, like [better-than-chess.pro](https://better-than-chess.pro).
-- **Playing against the AI on the website**: the engine can search for the best move and play through UCI, but the online server doesn't offer it yet.
 
 ---
 
@@ -168,8 +169,8 @@ better-chess-engine/
 │   ├── logging/             # spdlog wrapper
 │   ├── uci/                 # UCI protocol (commands, time management)
 │   ├── server/
-│   │   ├── core/            # Rooms, lobby and JSON protocol (no network)
-│   │   └── network/         # WebSocket server (Boost.Beast)
+│   │   ├── core/            # Rooms, lobby, JSON protocol, engine player (no network)
+│   │   └── network/         # WebSocket server (Boost.Beast), engine's thread pool
 │   ├── main/
 │   │   ├── main.cpp         # Entry point, dispatch based on build mode
 │   │   ├── options.h        # CLI argument parsing
@@ -729,7 +730,7 @@ pnpm test:e2e
 | `CHESS_SERVER_BIN` | Game server binary to start (default: `../build/src/main/chess`) |
 | `E2E_BASE_URL` | Test an already running site instead, e.g. `E2E_BASE_URL=http://localhost:8000 pnpm test:e2e` for `docker compose`. Nothing is started, and the tests run one at a time: behind nginx, the test browsers share one address, limited to 1 new WebSocket per second |
 
-The tests are in `frontend/e2e/`: page objects (`pages/`), fixtures to open several players at once (`fixtures.ts`), and one file per area (`home`, `game`, `actions`, `session`). On failure, `test-results/` keeps a screenshot, a video and (on retries) a trace of each test; in CI, they are uploaded as the `playwright-report` artifact.
+The tests are in `frontend/e2e/`: page objects (`pages/`), fixtures to open several players at once (`fixtures.ts`), and one file per area (`home`, `game`, `actions`, `session`, `engine`). On failure, `test-results/` keeps a screenshot, a video and (on retries) a trace of each test; in CI, they are uploaded as the `playwright-report` artifact.
 
 ---
 

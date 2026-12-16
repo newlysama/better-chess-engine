@@ -42,14 +42,28 @@ A disconnected player keeps their seat. The opponent sees `"connected": false` u
 
 ```json
 {"type": "create_room", "color": "white", "opponent": "human"}
+{"type": "create_room", "color": "black", "opponent": "ai", "level": "hard"}
 ```
 
 | Field | Values | Default |
 |---|---|---|
 | `color` | `"white"`, `"black"`, `"random"` | `"random"` |
-| `opponent` | `"human"`, `"ai"` (not available yet: answered with an error) | `"human"` |
+| `opponent` | `"human"`, `"ai"` (the engine) | `"human"` |
+| `level` | `"easy"`, `"medium"`, `"hard"` (only with `"opponent": "ai"`) | `"medium"` |
 
 Answer: `room_joined` (with the 6-character invitation code), then `state`.
+
+### Games against the engine
+
+With `"opponent": "ai"`, the engine takes the other seat and the game starts at once. The engine thinks on the server, on its own threads, and its moves arrive like an opponent's: a `state` message after each of them.
+
+| Level | The engine |
+|---|---|
+| `easy` | Searches 2 plies deep, and plays a random legal move 20% of the time |
+| `medium` | Searches 0.5 s per move |
+| `hard` | Searches 1.5 s per move |
+
+The engine refuses draw offers (`offer_draw` is answered with an error), but a player can still claim a draw (`claim_draw`). A room against the engine can be watched like any other. The number of running games against the engine is limited (32): beyond it, `create_room` is answered with an error.
 
 ### Join a room
 
@@ -114,8 +128,8 @@ Sent to every connected participant (players and spectators) after every change.
     "check": false,
     "legalMoves": ["a7a6", "a7a5", "…"],
     "players": {
-      "white": {"name": "alice", "connected": true},
-      "black": {"name": "bob", "connected": false}
+      "white": {"name": "alice", "connected": true, "ai": false},
+      "black": {"name": "bob", "connected": false, "ai": false}
     },
     "spectators": 2,
     "drawOffer": null,
@@ -130,7 +144,7 @@ Sent to every connected participant (players and spectators) after every change.
 | `phase` | `"waiting"` (a seat is free), `"playing"`, `"finished"` |
 | `moves` | Every move played, in UCI notation |
 | `legalMoves` | Legal moves of the side to move (empty unless `playing`). A promotion appears 4 times (`e7e8q`, `e7e8r`, `e7e8b`, `e7e8n`). |
-| `players.<color>` | `null` while the seat is free |
+| `players.<color>` | `null` while the seat is free. `"ai": true` when the engine holds the seat (its `name` is e.g. `"Engine (Medium)"`, and `level` gives its level) |
 | `drawOffer` | Color offering a draw, or `null` |
 | `result` | `null` until the game ends, then `{"winner": "white" \| "black" \| null, "reason": "…"}` |
 
