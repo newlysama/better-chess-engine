@@ -162,6 +162,7 @@ namespace options
      * - Console + server builds start a game by default ([--fen <fen>]), the server with
      *   --server [--address <ip>] [--port <port>], or an online game in the console with
      *   --connect <url> [--name <name>] [--token <token>].
+     * - UCI builds take no other option : they speak UCI on stdin / stdout.
      */
     inline std::expected<Options, std::string> parse(int argc, char* argv[])
     {
@@ -228,6 +229,12 @@ namespace options
                 }
 
                 return std::unexpected(usage);
+            #elif defined(RUN_UCI)
+                if (!args.empty())
+                {
+                    return std::unexpected("Usage : ./chess [--bench <depth>] (speaks UCI on stdin / stdout)");
+                }
+                return opt;
             #elif defined(RUN_SERVER)
                 const std::string usage = "Usage : ./chess [--server] [--address <ip>] [--port <port>] | --bench <depth>";
 
@@ -252,7 +259,8 @@ namespace options
 
                 return std::unexpected("Usage : ./chess [--fen <fen> | --bench <depth>]");
             #else
-                return std::unexpected("Usage : ./chess --bench <depth> (build with -Dconsole=true or -Dserver=true to play)");
+                return std::unexpected(
+                    "Usage : ./chess --bench <depth> (build with -Dconsole=true, -Dserver=true or -Duci=true to play)");
             #endif
         #endif
     }

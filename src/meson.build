@@ -15,6 +15,10 @@ if server == true or mode == 'test'
 endif
 
 # The WebSocket client, to play on a server from the console
+if uci == true or mode == 'test'
+    subdir('uci/')
+endif
+
 if console == true and server == true
     subdir('client/')
 endif

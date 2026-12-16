@@ -25,6 +25,12 @@
 #include "main/online_runner/online_runner.h"
 #endif
 
+#if defined(RUN_UCI)
+#include <iostream>
+
+#include "uci/uci_engine.h"
+#endif
+
 /**
  * @brief Run the program according to the defined options
  *
@@ -43,6 +49,17 @@ static int run([[maybe_unused]] const options::Options& options)
         engine::benchmark::benchmark_perft(options.benchmark_depth);
         return 0;
     }
+
+#if defined(RUN_UCI)
+// stdout belongs to the protocol : no engine logs there (debug / profile builds log to the console)
+#if !defined(BUILD_RELEASE)
+    logging::get_logger()->set_level(spdlog::level::off);
+#endif
+
+    uci::UciEngine engine{std::cout};
+    engine.run(std::cin);
+    return 0;
+#endif
 
 #if defined(RUN_SERVER)
     if (options.server)

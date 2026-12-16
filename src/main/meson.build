@@ -19,6 +19,10 @@ if server == true
 endif
 
 # If we compile with both, compile the online_runner (play on a server from the console)
+if uci == true
+  main_deps += uci_dep
+endif
+
 if console == true and server == true
   subdir('online_runner/')
   main_deps += online_runner_dep
