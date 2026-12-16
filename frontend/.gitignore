@@ -1,3 +1,7 @@
 node_modules
 dist
 *.tsbuildinfo
+
+# End-to-end tests (Playwright)
+test-results
+playwright-report

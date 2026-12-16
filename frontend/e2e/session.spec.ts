@@ -1,0 +1,51 @@
+import { expect, test } from "./fixtures";
+
+test.describe("Sessions and links", () => {
+  test("gets the seat back after a reload", async ({ startGame }) => {
+    const { white, black } = await startGame();
+
+    await white.game.play("e2e4");
+    await black.game.expectStatus("Your turn");
+
+    await black.game.page.reload();
+    await black.game.expectStatus("Your turn");
+    await black.game.play("e7e5");
+    await white.game.expectStatus("Your turn");
+  });
+
+  test("shows the opponent's disconnection", async ({ startGame }) => {
+    const { white, black } = await startGame();
+
+    await black.game.page.context().close();
+    await expect(white.game.page.getByText("disconnected")).toBeVisible();
+  });
+
+  test("watches a started game opened with an invitation link", async ({ startGame, newPlayer }) => {
+    const { code } = await startGame();
+
+    const carol = await newPlayer("carol");
+    await carol.game.goto(code);
+    await expect(carol.game.page.getByText("This game has already started : you are watching it")).toBeVisible();
+    await carol.game.expectStatus("White to move");
+    await expect(carol.game.page).toHaveURL(new RegExp(`/game/${code}\\?watch$`));
+    await expect(carol.game.button("Resign")).toHaveCount(0);
+  });
+
+  test("hands the session over to another tab, and takes it back", async ({ startGame }) => {
+    const { white } = await startGame();
+    const first = white.game.page;
+
+    // A duplicated tab : same session token
+    const token = await first.evaluate(() => sessionStorage.getItem("bce.token"));
+    const second = await first.context().newPage();
+    await second.addInitScript((value) => sessionStorage.setItem("bce.token", value!), token);
+    await second.goto(first.url());
+    await expect(second.getByTestId("status")).toHaveText("Your turn");
+    await expect(first.getByText("This session is open in another tab or window.")).toBeVisible();
+
+    await first.getByRole("button", { name: "Use it here" }).click();
+    await expect(second.getByText("This session is open in another tab or window.")).toBeVisible();
+    await expect(first.getByText("This session is open in another tab or window.")).toBeHidden();
+    await expect(first.getByTestId("status")).toHaveText("Your turn");
+  });
+});
