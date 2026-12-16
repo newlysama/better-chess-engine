@@ -4,7 +4,7 @@ A chess engine written in **C++23**, built around **bitboards** and **magic bitb
 
 > ♟️ **Play now: [better-than-chess.pro](https://better-than-chess.pro)**: create a game, send the invitation link to a friend, and play. No account needed.
 
-> ⚠️ **Before you start**: the engine can now evaluate positions and search for the best move (see [Evaluation and search](#-evaluation-and-search)), but this AI can't be played against yet: games are played between two humans, online (in a browser or the console) or locally, in the console.
+> ⚠️ **Before you start**: the engine can now evaluate positions and search for the best move (see [Evaluation and search](#-evaluation-and-search)), and play through the **UCI protocol** (chess GUIs, engine matches, see [Engine (UCI)](#engine-uci)). It can't be played against on the website yet: games there are played between two humans, online (in a browser or the console) or locally, in the console.
 
 ---
 
@@ -20,6 +20,7 @@ A chess engine written in **C++23**, built around **bitboards** and **magic bitb
 - [How to play online](#how-to-play-online)
 - [Web interface](#web-interface)
 - [Deployment](#deployment)
+- [Engine (UCI)](#engine-uci)
 - [Branches and releases](#branches-and-releases)
 - [How to play in the console](#how-to-play-in-the-console)
 - [Tests](#tests)
@@ -74,6 +75,9 @@ The engine can find the best move of a position (`src/engine/search/`), the firs
 
 For reference, it reaches depth 8 from the starting position in 1 second (about 4 million nodes per second, on the development machine).
 
+### ♞ UCI protocol
+A UCI build (`-Duci=true`) speaks the standard **UCI protocol** on stdin / stdout, so the engine can be used in chess GUIs (Cute Chess, Arena, En Croissant...) and played against other engines with match tools (fastchess, cutechess-cli), to measure its strength. See [Engine (UCI)](#engine-uci).
+
 ### 🖥️ Playable console interface
 A console mode (`-Dconsole=true`) renders the board with colored Unicode pieces inside an ASCII grid, and lets two human players play against each other:
 - Moves entered as "from square + to square", e.g. `A2B3`
@@ -119,6 +123,8 @@ Engine tests (GoogleTest, `test_engine`) cover:
 - Move generation (`test_movegen.cpp`)
 - Perft-based validation with detailed per-move-type counters — captures, castles, en passant, promotions, checks (`test_perft.cpp`)
 
+UCI tests (GoogleTest, `test_uci`) cover the protocol: `go` parameters and time management, `position` parsing, `info` lines (centipawns and mates), and the engine's answers (handshake, searches, `go infinite` / `stop`, `quit`, errors).
+
 Server tests (GoogleTest, `test_server`) cover the rooms (seats, moves, draws, resignation: `test_room.cpp`) and the lobby (the whole JSON protocol, reconnection, purge: `test_lobby.cpp`), without any network.
 
 Web interface tests (Vitest, `pnpm test`) cover the parsing of the server's messages, the display helpers (algebraic notation, material balance) and the routes.
@@ -141,7 +147,7 @@ A GitHub Actions pipeline (`.github/workflows/build.yml`) automatically builds t
 - **Persistence**: games are kept in memory only: restarting the server ends the running games, and finished games aren't saved.
 - **Accounts and rating**: players are anonymous (a name per session).
 - **TLS in the console client**: it only supports `ws://`, so it can't connect to a server deployed behind HTTPS, like [better-than-chess.pro](https://better-than-chess.pro).
-- **Playing against the AI**: the engine can search for the best move, but it isn't available in the console, the UCI protocol nor the online server yet.
+- **Playing against the AI on the website**: the engine can search for the best move and play through UCI, but the online server doesn't offer it yet.
 
 ---
 
@@ -160,6 +166,7 @@ better-chess-engine/
 │   │   └── benchmark/       # Parallelized perft benchmark (TBB)
 │   ├── client/              # WebSocket client (online console mode)
 │   ├── logging/             # spdlog wrapper
+│   ├── uci/                 # UCI protocol (commands, time management)
 │   ├── server/
 │   │   ├── core/            # Rooms, lobby and JSON protocol (no network)
 │   │   └── network/         # WebSocket server (Boost.Beast)
@@ -184,7 +191,8 @@ better-chess-engine/
 ├── docs/                      # Online server protocol
 ├── tests/
 │   ├── engine/                # GoogleTest unit tests (engine)
-│   └── server/                # GoogleTest unit tests (rooms, lobby)
+│   ├── server/                # GoogleTest unit tests (rooms, lobby)
+│   └── uci/                   # GoogleTest unit tests (UCI protocol)
 ├── Dockerfile                 # Build environment image
 ├── Dockerfile.server          # Game server image
 ├── docker-compose.yml         # Server, web interface and build environment
@@ -283,8 +291,9 @@ The project uses **Meson**, with a "single-mode build" system: each executable i
 | `-Dconsole` | `true` \| `false` | Builds the console-playable game |
 | `-Dserver` | `true` \| `false` | Builds the online game server |
 | `-Dgenerate_magics` | `true` \| `false` | Builds the magic-number generation tool |
+| `-Duci` | `true` \| `false` | Builds the UCI engine (for chess GUIs and tools) |
 
-> ⚠️ `generate_magics` is incompatible with every other option and with the `test` mode, and `server` is incompatible with the `test` mode. `console` and `server` can be combined into a single binary.
+> ⚠️ `generate_magics` is incompatible with every other option and with the `test` mode, and `server` is incompatible with the `test` mode. `uci` can't be combined with any other option nor the `test` mode. `console` and `server` can be combined into a single binary.
 
 ### Example: build the console-playable game (release)
 
@@ -332,6 +341,7 @@ The options accepted by the `chess` executable depend on how it was built:
 | `--server`: start the online server (optional in server-only builds, which always start it) | `-Dserver=true` builds |
 | `--address <ip>` (default `127.0.0.1`), `--port <port>` (default `8080`), after `--server` | `-Dserver=true` builds |
 | `--connect <url> [--name <name>] [--token <token>]`: play on an online server from the console | `-Dconsole=true -Dserver=true` builds |
+| *(none)*: speak UCI on stdin / stdout | `-Duci=true` builds |
 | `--bench <depth>` | every build except `-Dgenerate_magics=true` |
 
 ```bash
@@ -608,6 +618,59 @@ git config core.hooksPath githooks
 
 ---
 
+## Engine (UCI)
+
+The UCI build turns the engine into a standard chess engine, usable by any tool speaking the [UCI protocol](https://backscattering.de/chess/uci/).
+
+```bash
+meson setup build-uci -Dmode=release -Duci=true
+ninja -C build-uci
+./build-uci/src/main/chess        # then type UCI commands, e.g.:
+```
+
+```
+uci
+position startpos moves e2e4 e7e5
+go movetime 1000
+```
+
+```
+info depth 1 score cp 36 nodes 40 nps 40000 time 0 pv g1f3
+...
+info depth 7 score cp 36 nodes 721611 nps 3419957 time 211 pv g1f3 g8f6 b1c3 f8d6 d2d4 b8c6 c1e3
+bestmove g1f3
+```
+
+| Command | Support |
+|---|---|
+| `uci`, `isready`, `ucinewgame`, `quit` | Yes |
+| `position startpos \| fen <fen> [moves ...]` | Yes (FENs without move counters are accepted) |
+| `go` | `wtime`, `btime`, `winc`, `binc`, `movestogo`, `movetime`, `depth`, `nodes`, `infinite`; `ponder` and `searchmoves` are ignored |
+| `stop` | Yes, also during `go infinite` (the best move is only sent after `stop`) |
+| `setoption name Hash value <MiB>` | Transposition table size, 1 to 1024 MiB (default 16) |
+| `d` | Not UCI: prints the current position's FEN (`info string fen ...`) |
+
+**Time management**: with `movetime`, the engine uses that time minus 20 ms (kept for the communication with the GUI). With a clock, it uses the remaining time divided by the moves to go (30 if unknown), plus 3/4 of the increment, never more than the remaining time. Errors (invalid position, unknown command...) are reported as `info string` lines, and leave the engine's state unchanged.
+
+### Use it in a GUI
+
+Add `build-uci/src/main/chess` as a new UCI engine in Cute Chess, Arena or En Croissant, then play against it, or make it play other engines.
+
+### Measure a change
+
+Engine changes are measured by playing many games against the previous version, with a match tool such as [fastchess](https://github.com/Disservin/fastchess) and a statistical test (SPRT), as most engines do:
+
+```bash
+fastchess -engine cmd=./new/chess name=new -engine cmd=./old/chess name=old \
+  -each tc=10+0.1 -rounds 500 -repeat -concurrency 4 \
+  -openings file=openings.epd format=epd order=random \
+  -sprt elo0=0 elo1=10 alpha=0.05 beta=0.05
+```
+
+To estimate its strength, play it against Stockfish limited to a given level (`setoption name UCI_LimitStrength value true` and `UCI_Elo`).
+
+---
+
 ## How to play (in the console)
 
 Once the game starts, the board is displayed and the program waits for input:
@@ -632,6 +695,7 @@ meson setup build-test -Dmode=test
 ninja -C build-test
 ./build-test/tests/test_engine
 ./build-test/tests/test_server
+./build-test/tests/test_uci
 ```
 
 Or via Meson's built-in test command:
