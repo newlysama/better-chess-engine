@@ -44,9 +44,10 @@ namespace engine::search
      */
     struct SearchLimits
     {
-        int depth = MAX_DEPTH;             // Maximum depth, in plies
-        std::chrono::milliseconds time{0}; // Maximum time (0 : no limit)
-        uint64_t nodes = 0;                // Maximum number of nodes (0 : no limit)
+        int depth = MAX_DEPTH;                   // Maximum depth, in plies
+        std::chrono::milliseconds time{0};       // Maximum time (0 : no limit)
+        uint64_t nodes = 0;                      // Maximum number of nodes (0 : no limit)
+        const std::atomic<bool>* stop = nullptr; // Stops the search once set (optional, owned by the caller)
     };
 
     /**

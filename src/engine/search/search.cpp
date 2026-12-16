@@ -170,7 +170,8 @@ namespace engine::search
             return false;
         }
 
-        if (m_stopRequested.load(std::memory_order_relaxed))
+        if (m_stopRequested.load(std::memory_order_relaxed) ||
+            (m_limits.stop != nullptr && m_limits.stop->load(std::memory_order_relaxed)))
         {
             m_stopped = true;
         }
