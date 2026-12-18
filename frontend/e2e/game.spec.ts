@@ -90,6 +90,51 @@ test.describe("Playing a game", () => {
     await expect.poll(async () => (await black.game.sanMoves()).at(-1)).toBe("hxg8=N");
   });
 
+  test("plays a move with the keyboard", async ({ startGame }) => {
+    const { white, black } = await startGame();
+
+    await white.game.square("e2").focus();
+    const keyboard = white.game.page.keyboard;
+    await keyboard.press("Enter");
+    await keyboard.press("ArrowUp");
+    await keyboard.press("ArrowUp");
+    await keyboard.press("Enter");
+
+    await black.game.expectStatus("Your turn");
+    await expect.poll(() => white.game.sanMoves()).toEqual(["e4"]);
+  });
+
+  test("Escape cancels a promotion", async ({ startGame }) => {
+    const { white, black } = await startGame();
+
+    const moves = ["h2h4", "g7g5", "h4g5", "a7a6", "g5g6", "a6a5", "g6h7", "a5a4"];
+    for (const [index, move] of moves.entries()) {
+      const [player, opponent] = index % 2 === 0 ? [white, black] : [black, white];
+      await player.game.play(move);
+      await opponent.game.expectStatus("Your turn");
+    }
+    const keyboard = white.game.page.keyboard;
+
+    // By drag and drop
+    await white.game.drag("h7", "g8");
+    await expect(white.game.promotionDialog).toBeVisible();
+    await keyboard.press("Escape");
+    await expect(white.game.promotionDialog).toBeHidden();
+
+    // By keyboard
+    await white.game.square("h7").focus();
+    await keyboard.press("Enter");
+    await keyboard.press("ArrowUp");
+    await keyboard.press("ArrowLeft");
+    await keyboard.press("Enter");
+    await expect(white.game.promotionDialog).toBeVisible();
+    await keyboard.press("Escape");
+    await expect(white.game.promotionDialog).toBeHidden();
+
+    await white.game.expectStatus("Your turn");
+    await expect.poll(() => white.game.sanMoves()).toHaveLength(moves.length);
+  });
+
   test("browses the history with the keyboard", async ({ startGame }) => {
     const { white, black } = await startGame();
 

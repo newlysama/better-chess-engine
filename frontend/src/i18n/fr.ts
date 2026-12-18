@@ -57,6 +57,7 @@ export const fr: Record<MessageKey, string> = {
   "color.black": "Noirs",
   "color.random": "Au hasard",
 
+  "board.label": "Échiquier",
   "board.square": "{square}, {piece}",
   "piece.wp": "pion blanc",
   "piece.wn": "cavalier blanc",

@@ -2,7 +2,7 @@ import { Chess } from "chess.js";
 import { ArrowLeftRight, Eye, LoaderCircle, LogOut } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
-import { ChessBoard } from "../components/ChessBoard";
+import { Board } from "../board/Board";
 import { GameActions } from "../components/GameActions";
 import { InvitePanel } from "../components/InvitePanel";
 import { MoveList } from "../components/MoveList";
@@ -75,7 +75,8 @@ function Game({ room, role }: { room: RoomState; role: Role }) {
   // Keyboard : browse the moves
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (event.target instanceof HTMLInputElement) {
+      // Inside the board, arrows move the square focus
+      if (event.target instanceof HTMLInputElement || (event.target as Element).closest?.("[data-board]")) {
         return;
       }
       const actions: Record<string, () => void> = {
@@ -128,13 +129,13 @@ function Game({ room, role }: { room: RoomState; role: Role }) {
     <div className="grid flex-1 items-start gap-5 lg:grid-cols-[minmax(0,1fr)_22rem]">
       <div className="mx-auto flex w-full max-w-[min(100%,calc(100dvh-15rem))] flex-col gap-2 lg:max-w-[min(100%,calc(100dvh-16rem))]">
         {bar(top)}
-        <ChessBoard
+        <Board
           fen={fen}
           orientation={orientation}
-          movable={movable}
+          interactive={movable}
           legalMoves={room.legalMoves}
           lastMove={lastMove}
-          checkSquare={checkSquare}
+          check={checkSquare}
           onMove={onMove}
         />
         {bar(bottom)}

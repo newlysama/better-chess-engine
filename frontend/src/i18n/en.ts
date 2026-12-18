@@ -62,6 +62,7 @@ export const en = {
   "color.random": "Random",
 
   // Board
+  "board.label": "Chessboard",
   "board.square": "{square}, {piece}",
   "piece.wp": "white pawn",
   "piece.wn": "white knight",
