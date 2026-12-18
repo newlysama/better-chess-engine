@@ -2,6 +2,7 @@ import { expect, type Locator, type Page } from "@playwright/test";
 
 /**
  * The home page : play the engine, new game, join or watch a game ; the name is in the settings dialog.
+ * "Invite a friend" and "I have a code" open sheets : the methods below open them first.
  */
 export class HomePage {
   readonly page: Page;
@@ -28,6 +29,18 @@ export class HomePage {
     await expect(this.page.getByRole("button", { name: "Play the engine" })).toBeVisible();
   }
 
+  async openInvite() {
+    await this.page.getByRole("button", { name: "Invite a friend" }).click();
+    await expect(this.createGame).toBeVisible();
+  }
+
+  async openCode() {
+    if (!(await this.codeInput.isVisible())) {
+      await this.page.getByRole("button", { name: "I have a code" }).click();
+    }
+    await expect(this.codeInput).toBeVisible();
+  }
+
   async setName(name: string) {
     // The name lives in the settings dialog : Save closes it
     await this.page.getByRole("button", { name: "Settings" }).click();
@@ -40,6 +53,7 @@ export class HomePage {
    * Create a game and return its invitation code.
    */
   async create(color: "White" | "Random" | "Black" = "White"): Promise<string> {
+    await this.openInvite();
     await this.page
       .getByRole("radiogroup", { name: "Your color", exact: true })
       .getByRole("radio", { name: color })
@@ -64,11 +78,13 @@ export class HomePage {
   }
 
   async join(code: string) {
+    await this.openCode();
     await this.codeInput.fill(code);
     await this.play.click();
   }
 
   async spectate(code: string) {
+    await this.openCode();
     await this.codeInput.fill(code);
     await this.watch.click();
   }

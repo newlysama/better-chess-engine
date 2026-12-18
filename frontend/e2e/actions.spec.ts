@@ -42,6 +42,7 @@ test.describe("Game actions", () => {
 
     await white.game.page.getByRole("button", { name: "Leave" }).click();
     await expect(white.game.page).toHaveURL(/\/$/);
+    await white.home.openInvite();
     await expect(white.home.createGame).toBeEnabled();
 
     // The opponent is still in the room

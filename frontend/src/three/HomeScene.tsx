@@ -134,7 +134,8 @@ function buildScene() {
   return { scene, world, materials: [ink, ivory, blackPiece, squares, yellow, red, blue, shadowMat], texture };
 }
 
-export default function HomeScene({ className }: { className?: string }) {
+/** `onReady` fires once the first frame with compiled shaders is on screen (the page fades its poster out then). */
+export default function HomeScene({ className, onReady }: { className?: string; onReady?: () => void }) {
   const hostRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -276,7 +277,11 @@ export default function HomeScene({ className }: { className?: string }) {
     let disposed = false;
     renderer
       .compileAsync(scene, camera)
-      .then(() => !disposed && renderOnce())
+      .then(() => {
+        if (disposed) return;
+        renderOnce();
+        onReady?.();
+      })
       .catch(() => {});
     play();
 
@@ -299,6 +304,8 @@ export default function HomeScene({ className }: { className?: string }) {
       renderer.forceContextLoss();
       renderer.domElement.remove();
     };
+    // Mount once: onReady is only read after the first compiled frame
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   return <div ref={hostRef} className={className} style={{ width: "100%", height: "100%" }} aria-hidden="true" />;

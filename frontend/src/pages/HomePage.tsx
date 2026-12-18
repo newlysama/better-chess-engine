@@ -1,13 +1,16 @@
 import clsx from "clsx";
-import { useState, type FormEvent } from "react";
+import { lazy, Suspense, useEffect, useState, type FormEvent } from "react";
 
 import { characterFor } from "../characters";
-import { IsoBoard } from "../components/IsoBoard";
 import { Shape } from "../components/Shape";
+import { Sheet } from "../components/Sheet";
 import { useT } from "../i18n";
-import { loadSettings, saveSettings } from "../lib/settings";
+import { loadSettings, reducedMotion, saveSettings } from "../lib/settings";
 import { normalizeRoomCode, type Color, type EngineLevel } from "../protocol/messages";
 import { useStore } from "../store";
+import { supportsWebGL } from "../three/supportsWebGL";
+
+const HomeScene = lazy(() => import("../three/HomeScene"));
 
 type ColorChoice = Color | "random";
 
@@ -34,11 +37,12 @@ export function HomePage() {
   };
 
   return (
-    <div className="flex flex-col pt-1 lg:pt-10">
+    // The home fits the viewport: the board panel takes what the controls leave and shrinks on short screens
+    <div className="flex min-h-0 flex-1 flex-col pt-1 pb-3 lg:pt-8 lg:pb-8">
       <ResumeBar />
 
-      <div className="flex flex-col gap-3.5 lg:grid lg:grid-cols-[minmax(0,1fr)_26rem] lg:items-center lg:gap-12">
-        <IsoBoard className="h-[330px] lg:h-[600px]" />
+      <div className="flex min-h-0 flex-1 flex-col gap-3.5 lg:grid lg:grid-cols-[minmax(0,1fr)_26rem] lg:grid-rows-[minmax(0,1fr)] lg:items-center lg:gap-12">
+        <BoardPanel />
 
         <section aria-labelledby="home-opponent" className="flex flex-col gap-3.5 lg:gap-5">
           <h2 id="home-opponent" className="text-lg font-bold lg:text-2xl">
@@ -94,23 +98,66 @@ export function HomePage() {
             </svg>
           </button>
 
-          <div className="flex justify-between text-[15px]">
-            <a href="#home-invite" className="font-bold underline-offset-4 hover:text-act hover:underline">
-              {t("home.inviteFriend")}
-            </a>
-            <a href="#home-code" className="underline-offset-4 hover:text-act hover:underline">
-              {t("home.haveCode")}
-            </a>
+          <div className="-my-1 flex justify-between text-[15px]">
+            <Sheet label={t("home.inviteFriend")} triggerClassName={LINK + " font-bold"}>
+              <InviteForm />
+            </Sheet>
+            <Sheet label={t("home.haveCode")} triggerClassName={LINK}>
+              <CodeForm />
+            </Sheet>
           </div>
         </section>
       </div>
+    </div>
+  );
+}
 
-      <div className="mt-12 grid gap-10 border-t-2 border-ink pt-8 md:grid-cols-2 md:gap-12">
-        <InviteSection />
-        <CodeSection />
-      </div>
+const LINK = "h-11 underline-offset-4 hover:text-act hover:underline";
+const POSTER = { src: "/home-board.webp", width: 358, height: 356 };
 
-      <p className="mt-12 text-[13px]">{t("home.credit")}</p>
+/**
+ * The home board: a still poster first (the LCP image), then the Three.js scene once the page is idle, faded in
+ * over it. No scene at all without WebGL, on a weak device, or with reduced motion: the poster stays.
+ */
+function BoardPanel() {
+  const [scene, setScene] = useState(false);
+  const [ready, setReady] = useState(false);
+
+  useEffect(() => {
+    const decide = () => {
+      // supportsWebGL() opens a real GL context: test it last
+      if (!reducedMotion(loadSettings()) && (navigator.hardwareConcurrency ?? 4) >= 4 && supportsWebGL()) {
+        setScene(true);
+      }
+    };
+    if ("requestIdleCallback" in window) {
+      const id = requestIdleCallback(decide, { timeout: 2000 });
+      return () => cancelIdleCallback(id);
+    }
+    const id = setTimeout(decide, 200);
+    return () => clearTimeout(id);
+  }, []);
+
+  const fade = "transition-opacity duration-700 ease-out motion-reduce:transition-none";
+  return (
+    <div
+      data-testid="home-board"
+      aria-hidden="true"
+      className="relative max-h-88 min-h-24 flex-1 lg:h-full lg:max-h-none"
+    >
+      <img
+        {...POSTER}
+        alt=""
+        fetchPriority="high"
+        decoding="async"
+        className={clsx("absolute inset-0 size-full object-contain", fade, ready && "opacity-0")}
+      />
+      {scene && (
+        // The poster is the visual fallback: it stays under the scene until the first frame is drawn
+        <Suspense fallback={null}>
+          <HomeScene onReady={() => setReady(true)} className={clsx("absolute inset-0", fade, !ready && "opacity-0")} />
+        </Suspense>
+      )}
     </div>
   );
 }
@@ -178,16 +225,13 @@ function ResumeBar() {
   );
 }
 
-function InviteSection() {
+function InviteForm() {
   const t = useT();
   const createRoom = useStore((state) => state.createRoom);
   const [color, setColor] = useState<ColorChoice>("random");
 
   return (
-    <section id="home-invite" aria-labelledby="home-invite-title" className="flex scroll-mt-4 flex-col gap-3.5">
-      <h2 id="home-invite-title" className="text-lg font-bold lg:text-2xl">
-        {t("home.inviteFriend")}
-      </h2>
+    <div className="flex flex-col gap-3.5">
       <span id="home-invite-color" className="text-[15px]">
         {t("home.yourColor")}
       </span>
@@ -199,11 +243,11 @@ function InviteSection() {
       >
         {t("home.createGame")}
       </button>
-    </section>
+    </div>
   );
 }
 
-function CodeSection() {
+function CodeForm() {
   const t = useT();
   const joinRoom = useStore((state) => state.joinRoom);
   const pendingJoin = useStore((state) => state.pendingJoin);
@@ -219,42 +263,37 @@ function CodeSection() {
   };
 
   return (
-    <section id="home-code" aria-labelledby="home-code-title" className="flex scroll-mt-4 flex-col gap-3.5">
-      <h2 id="home-code-title" className="text-lg font-bold lg:text-2xl">
-        {t("home.haveCode")}
-      </h2>
-      <form onSubmit={submit} className="flex flex-col gap-3.5">
-        <label htmlFor="home-code-input" className="text-[15px]">
-          {t("home.invitationCode")}
-        </label>
-        <input
-          id="home-code-input"
-          value={input}
-          onChange={(event) => setInput(event.target.value.toUpperCase())}
-          placeholder="K7MQ2X"
-          maxLength={6}
-          autoComplete="off"
-          spellCheck={false}
-          className="h-14 w-full bg-ground px-3 text-center text-2xl font-bold tracking-[0.35em] uppercase tabular-nums ring-2 ring-ink ring-inset placeholder:text-ink/60 focus:ring-act focus:outline-none"
-        />
-        <div className="grid grid-cols-2 gap-2">
-          <button
-            type="submit"
-            disabled={disabled}
-            className={clsx("h-[52px] bg-ink font-bold text-ground hover:bg-ink/85 disabled:opacity-40", FOCUS)}
-          >
-            {t("home.play")}
-          </button>
-          <button
-            type="button"
-            disabled={disabled}
-            onClick={() => code && joinRoom(code, "spectator")}
-            className={clsx("h-[52px] font-bold ring-2 ring-ink ring-inset hover:bg-ink/5 disabled:opacity-40", FOCUS)}
-          >
-            {t("home.watch")}
-          </button>
-        </div>
-      </form>
-    </section>
+    <form onSubmit={submit} className="flex flex-col gap-3.5">
+      <label htmlFor="home-code-input" className="text-[15px]">
+        {t("home.invitationCode")}
+      </label>
+      <input
+        id="home-code-input"
+        value={input}
+        onChange={(event) => setInput(event.target.value.toUpperCase())}
+        placeholder="K7MQ2X"
+        maxLength={6}
+        autoComplete="off"
+        spellCheck={false}
+        className="h-14 w-full bg-ground px-3 text-center text-2xl font-bold tracking-[0.35em] uppercase tabular-nums ring-2 ring-ink ring-inset placeholder:text-ink/60 focus:ring-act focus:outline-none"
+      />
+      <div className="grid grid-cols-2 gap-2">
+        <button
+          type="submit"
+          disabled={disabled}
+          className={clsx("h-[52px] bg-ink font-bold text-ground hover:bg-ink/85 disabled:opacity-40", FOCUS)}
+        >
+          {t("home.play")}
+        </button>
+        <button
+          type="button"
+          disabled={disabled}
+          onClick={() => code && joinRoom(code, "spectator")}
+          className={clsx("h-[52px] font-bold ring-2 ring-ink ring-inset hover:bg-ink/5 disabled:opacity-40", FOCUS)}
+        >
+          {t("home.watch")}
+        </button>
+      </div>
+    </form>
   );
 }

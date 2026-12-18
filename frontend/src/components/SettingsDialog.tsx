@@ -132,6 +132,8 @@ export function SettingsDialog() {
               onChange={(on) => setSettings(saveSettings({ motion: on ? "auto" : "off" }))}
             />
           </Row>
+
+          <p className="border-t-2 border-ink pt-4 text-[13px]">{t("home.credit")}</p>
         </div>
       </dialog>
     </>
