@@ -15,6 +15,7 @@ gtest_main_dep  = dependency(
 subdir('engine/')
 subdir('server/')
 subdir('uci/')
+subdir('main/')
 
 #- Tests executable -#
 test_exe = executable('test_engine',
@@ -41,3 +42,12 @@ test_uci_exe = executable('test_uci',
 )
 
 test('run-uci-tests', test_uci_exe)
+
+#- Options tests executable -#
+test_options_exe = executable('test_options',
+  sources: tests_main_src,
+  dependencies: [gtest_dep, gtest_main_dep, engine_dep, benchmark_dep],
+  include_directories: inc_src,
+)
+
+test('run-options-tests', test_options_exe)

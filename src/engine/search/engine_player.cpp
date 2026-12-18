@@ -7,17 +7,17 @@
  * @brief The engine as a player : implementation.
  */
 
-#include "server/core/engine_player.h"
+#include "engine/search/engine_player.h"
 
 #include <format>
 
-namespace server::core
+namespace engine::search
 {
     using namespace std::chrono_literals;
 
-    engine::search::SearchLimits limitsFor(EngineLevel level) noexcept
+    SearchLimits limitsFor(EngineLevel level) noexcept
     {
-        engine::search::SearchLimits limits;
+        SearchLimits limits;
 
         switch (level)
         {
@@ -41,9 +41,9 @@ namespace server::core
         return level == EngineLevel::EASY ? 0.2 : 0.0;
     }
 
-    std::optional<engine::game::Move> chooseEngineMove(engine::search::Searcher& searcher,
-                                                       const engine::game::Game& game, EngineLevel level,
-                                                       std::mt19937& random, const std::atomic<bool>* stop) noexcept
+    std::optional<engine::game::Move> chooseEngineMove(Searcher& searcher, const engine::game::Game& game,
+                                                       EngineLevel level, std::mt19937& random,
+                                                       const std::atomic<bool>* stop) noexcept
     {
         const engine::game::MoveList& moves = game.m_moveList;
         if (moves.size() == 0)
@@ -59,7 +59,7 @@ namespace server::core
             return moves.begin()[pick(random)];
         }
 
-        engine::search::SearchLimits limits = limitsFor(level);
+        SearchLimits limits = limitsFor(level);
         limits.stop = stop;
 
         return searcher.search(game, limits).bestMove;
@@ -104,4 +104,4 @@ namespace server::core
         return "Engine";
     }
 
-} // namespace server::core
+} // namespace engine::search

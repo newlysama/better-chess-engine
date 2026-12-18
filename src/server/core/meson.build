@@ -3,7 +3,6 @@
 #- Source File -#
 server_core_src = files(
   'lobby.cpp',
-  'engine_player.cpp',
   'room.cpp'
 )
 

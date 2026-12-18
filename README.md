@@ -79,10 +79,11 @@ For reference, it reaches depth 8 from the starting position in 1 second (about 
 A UCI build (`-Duci=true`) speaks the standard **UCI protocol** on stdin / stdout, so the engine can be used in chess GUIs (Cute Chess, Arena, En Croissant...) and played against other engines with match tools (fastchess, cutechess-cli), to measure its strength. See [Engine (UCI)](#engine-uci).
 
 ### 🖥️ Playable console interface
-A console mode (`-Dconsole=true`) renders the board with colored Unicode pieces inside an ASCII grid, and lets two human players play against each other:
+A console mode (`-Dconsole=true`) renders the board with colored Unicode pieces inside an ASCII grid, and lets you play against the engine (or two human players against each other, with `--pvp`):
+- Your color (white, black or random) and the engine's level (easy, medium or hard), asked at startup or given as options (`--white --easy`)
 - Moves entered as "from square + to square", e.g. `A2B3`
-- Undo the last move (`U`)
-- Offer a draw after the 50-move rule (`draw`)
+- Undo the last move (`U`), and the engine's answer
+- Claim (against the engine) or offer (to the other player) a draw after the 50-move rule (`draw`)
 - Interactive prompt for the promotion piece
 - Automatic end of game on checkmate and automatic draws
 - Online games, against browser or console players (`--connect`, see [How to play online](#how-to-play-online))
@@ -110,8 +111,12 @@ A web interface (`frontend/`, **React + TypeScript**, Vite, Tailwind CSS) to pla
 
 The server stays the single source of truth: the interface only plays the legal moves it sends. `chess.js` is only used for display (algebraic notation, past positions). See [Web interface](#web-interface).
 
-### 🚀 Performance benchmark (perft)
-A benchmark mode runs the `perft` function (exhaustive count of reachable positions at a given depth) across 35 varied FEN positions, reporting nodes per second for each. The root-level computation is **parallelized with Intel oneTBB** to take advantage of multiple cores.
+### 🚀 Performance benchmarks
+Two benchmark modes run on the same 35 varied positions:
+- **Move generation** (`--bench perft <depth>`): the exhaustive count of reachable positions (*perft*), **parallelized with Intel oneTBB** across the root moves.
+- **Search** (`--bench search [<depth>]`): a single-threaded search at a fixed depth. Its total node count is deterministic, a *signature* that only changes when the search's behavior does.
+
+Scripts in `scripts/` record each version's results in `benchmarks/`, test engine changes by playing matches (SPRT) and measure the engine's strength against Stockfish. See [Performance](#performance).
 
 ### 🧪 Test suites
 Engine tests (GoogleTest, `test_engine`) cover:
@@ -120,6 +125,8 @@ Engine tests (GoogleTest, `test_engine`) cover:
 - Incremental Zobrist hash, checked against the hash computed from scratch at every node of perft trees (`test_hash.cpp`)
 - Evaluation: balance, symmetry between a position and its mirror, material (`test_evaluation.cpp`)
 - Search: mates in 1 and 2, tactics, draws by insufficient material and repetition, legal principal variations, depth, time and nodes limits, stop from another thread (`test_search.cpp`)
+- The engine as a player: levels, chosen moves (`test_engine_player.cpp`)
+- Benchmarks: perft counts, parallel perft, the search's deterministic node count (`test_benchmark.cpp`)
 - UCI move notation (`test_uci.cpp`)
 - Game history, undo and end of game detection (`test_game_status.cpp`)
 - Move generation (`test_movegen.cpp`)
@@ -127,7 +134,9 @@ Engine tests (GoogleTest, `test_engine`) cover:
 
 UCI tests (GoogleTest, `test_uci`) cover the protocol: `go` parameters and time management, `position` parsing, `info` lines (centipawns and mates), and the engine's answers (handshake, searches, `go infinite` / `stop`, `quit`, errors).
 
-Server tests (GoogleTest, `test_server`) cover the rooms (seats, moves, draws, resignation: `test_room.cpp`), the lobby (the whole JSON protocol, reconnection, purge, games against the engine: `test_lobby.cpp`) and the engine as a player (levels, chosen moves: `test_engine_player.cpp`), without any network.
+Server tests (GoogleTest, `test_server`) cover the rooms (seats, moves, draws, resignation: `test_room.cpp`), the lobby (the whole JSON protocol, reconnection, purge, games against the engine: `test_lobby.cpp`) without any network.
+
+Options tests (GoogleTest, `test_options`) cover the command-line options: the console's color, level, FEN and two-player mode, in any order, the refused conflicts, and the benchmarks (`test_options.cpp`).
 
 Web interface tests (Vitest, `pnpm test`) cover the parsing of the server's messages, the display helpers (algebraic notation, material balance) and the routes.
 
@@ -164,7 +173,7 @@ better-chess-engine/
 │   │   ├── game/            # Game (make/unmake), Move, MoveList (generation)
 │   │   ├── search/          # Evaluation, search, transposition table (the AI)
 │   │   ├── magics_generator/# Magic number generation
-│   │   └── benchmark/       # Parallelized perft benchmark (TBB)
+│   │   └── benchmark/       # Benchmarks: move generation (parallel perft, TBB) and search
 │   ├── client/              # WebSocket client (online console mode)
 │   ├── logging/             # spdlog wrapper
 │   ├── uci/                 # UCI protocol (commands, time management)
@@ -190,10 +199,13 @@ better-chess-engine/
 ├── .github/workflows/         # CI (GitHub Actions)
 ├── githooks/                  # Git hooks (clang-format before each commit)
 ├── docs/                      # Online server protocol
+├── benchmarks/                # Performance results of each version (perft, search, strength)
+├── scripts/                   # Performance scripts: benchmarks, SPRT matches, strength
 ├── tests/
 │   ├── engine/                # GoogleTest unit tests (engine)
 │   ├── server/                # GoogleTest unit tests (rooms, lobby)
-│   └── uci/                   # GoogleTest unit tests (UCI protocol)
+│   ├── uci/                   # GoogleTest unit tests (UCI protocol)
+│   └── main/                  # GoogleTest unit tests (console options)
 ├── Dockerfile                 # Build environment image
 ├── Dockerfile.server          # Game server image
 ├── docker-compose.yml         # Server, web interface and build environment
@@ -310,7 +322,7 @@ The resulting executable is `build/src/main/chess`.
 ```bash
 meson setup build -Dmode=release -Dconsole=true -Dserver=true
 ninja -C build
-./build/src/main/chess                         # local game in the console
+./build/src/main/chess                         # local game against the engine, in the console
 ./build/src/main/chess --server --port 8080    # online server
 ./build/src/main/chess --connect ws://localhost:8080 --name alice   # play on a server, from the console
 ```
@@ -337,23 +349,36 @@ The options accepted by the `chess` executable depend on how it was built:
 
 | Option | Available in |
 |---|---|
-| *(none)*: start a game (or the server, in server-only builds) | `-Dconsole=true` builds |
-| `--fen <fen>` | `-Dconsole=true` builds |
+| *(none)*: start a game against the engine, asking your color and its level (or the server, in server-only builds) | `-Dconsole=true` builds |
+| `--white`, `--black` or `--random`: your color against the engine | `-Dconsole=true` builds |
+| `--easy`, `--medium` or `--hard`: the engine's level | `-Dconsole=true` builds |
+| `--pvp`: two players on the same console, no engine | `-Dconsole=true` builds |
+| `--fen <fen>`: start from a position, with any of the options above | `-Dconsole=true` builds |
 | `--server`: start the online server (optional in server-only builds, which always start it) | `-Dserver=true` builds |
 | `--address <ip>` (default `127.0.0.1`), `--port <port>` (default `8080`), after `--server` | `-Dserver=true` builds |
 | `--connect <url> [--name <name>] [--token <token>]`: play on an online server from the console | `-Dconsole=true -Dserver=true` builds |
 | *(none)*: speak UCI on stdin / stdout | `-Duci=true` builds |
-| `--bench <depth>` | every build except `-Dgenerate_magics=true` |
+| `--bench perft <depth>` (1 to 10): move generation benchmark | every build except `-Dgenerate_magics=true` |
+| `--bench search [<depth>]` (1 to 20, default 7): search benchmark | every build except `-Dgenerate_magics=true` |
 
 ```bash
-# Start a game from the standard starting position (console build)
+# Play the engine: your color and its level are asked (console build)
 ./build/src/main/chess
 
-# Start a game from a custom FEN position (console build)
-./build/src/main/chess --fen "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"
+# Play White against the easy engine, without questions (options in any order)
+./build/src/main/chess --white --easy
 
-# Run the performance benchmark (perft) at a given depth (1 to 10), console build or not
-./build/src/main/chess --bench 6
+# Play the hard engine from a custom FEN position, with a random color
+./build/src/main/chess --fen "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1" --random --hard
+
+# Two players on the same console
+./build/src/main/chess --pvp
+
+# Benchmark move generation (perft) at a given depth (1 to 10), console build or not
+./build/src/main/chess --bench perft 6
+
+# Benchmark the search at a fixed depth (default 7)
+./build/src/main/chess --bench search
 ```
 
 ```bash
@@ -368,10 +393,10 @@ The benchmark doesn't need the console, so you can build a benchmark-only binary
 ```bash
 meson setup build-bench -Dmode=release
 ninja -C build-bench
-./build-bench/src/main/chess --bench 6
+./build-bench/src/main/chess --bench perft 6
 ```
 
-The `--bench` mode runs a parallelized *perft* across 35 test positions and reports, for each one, the number of nodes searched, the elapsed time, and nodes per second, followed by an overall summary (min/max/average).
+Both benchmarks report, for each of the 35 test positions, the number of nodes, the elapsed time and the nodes per second (and the search's best move and score), followed by a summary: total nodes, total time, overall speed, slowest and fastest positions. See [Performance](#performance).
 
 ---
 
@@ -609,6 +634,8 @@ docker compose up -d --build
 | `dev` | Integration: every change is merged here first |
 | `feature/*`, `fix/*` | One branch per change, created from `dev`, merged into `dev` through a pull request (the CI must pass) |
 
+The project's version is set once, in `meson.build` (`version`): the engine reports it (UCI `id name`, benchmarks). Before a release, it is bumped on `dev` and the version's performance is recorded in `benchmarks/` (`scripts/bench.sh`, `scripts/strength.sh`).
+
 A release is a pull request from `dev` to `main`. Once merged, its merge commit is tagged (`vMAJOR.MINOR.PATCH`, e.g. `v1.0.0`), a GitHub release is published with the notes, and the server is updated (see [Deployment](#deployment)). The releases are listed on the [releases page](https://github.com/newlysama/better-chess-engine/releases).
 
 Commit messages follow the `type: description` convention (`feat`, `fix`, `test`, `docs`, `build`, `ci`, `refactor`, `bench`...). The `githooks/pre-commit` hook formats the staged C++ files with `clang-format`; enable it once with:
@@ -659,31 +686,37 @@ Add `build-uci/src/main/chess` as a new UCI engine in Cute Chess, Arena or En Cr
 
 ### Measure a change
 
-Engine changes are measured by playing many games against the previous version, with a match tool such as [fastchess](https://github.com/Disservin/fastchess) and a statistical test (SPRT), as most engines do:
+Engine changes are measured by playing many games against the previous version, with [fastchess](https://github.com/Disservin/fastchess) and a statistical test (SPRT), as most engines do. `scripts/sprt.sh` builds both versions and runs the match:
 
 ```bash
-fastchess -engine cmd=./new/chess name=new -engine cmd=./old/chess name=old \
-  -each tc=10+0.1 -rounds 500 -repeat -concurrency 4 \
-  -openings file=openings.epd format=epd order=random \
-  -sprt elo0=0 elo1=10 alpha=0.05 beta=0.05
+scripts/setup-tools.sh        # once: fastchess and an openings book, in ~/.cache/better-chess-engine
+scripts/sprt.sh . dev         # the working tree against the dev branch
 ```
 
-To estimate its strength, play it against Stockfish limited to a given level (`setoption name UCI_LimitStrength value true` and `UCI_Elo`).
+To estimate its strength, `scripts/strength.sh` plays it against Stockfish limited to several levels (`UCI_Elo`). See [Performance](#performance).
 
 ---
 
 ## How to play (in the console)
 
-Once the game starts, the board is displayed and the program waits for input:
+By default, you play against the engine. The program asks your color (`white`, `black` or `random`) and the engine's level (`easy`, `medium` or `hard`), unless the options gave them (`--white --easy`, see [Usage](#usage)):
+
+| Level | How the engine plays |
+|---|---|
+| Easy | A shallow search (depth 2), and a random move one time out of five |
+| Medium | 0.5 s per move |
+| Hard | 1.5 s per move |
+
+Then the board is displayed. The engine plays its moves by itself (first, if it has White), and the program waits for yours:
 
 - **Play a move**: enter the starting square followed by the destination square, e.g. `A2B3` for a pawn push, or `E1G1` for White's kingside castle.
-- **Undo the last move**: type `U`.
-- **Offer a draw**: type `draw` (only available once the half-move clock without a capture or pawn push has reached 100, i.e. the 50-move rule); the opponent must answer `yes` or `no`.
+- **Undo the last move**: type `U`. Against the engine, your last move and its answer are undone: it's your turn again.
+- **Draw**: type `draw` (only available once the half-move clock without a capture or pawn push has reached 100, i.e. the 50-move rule). Against the engine, the game ends on a draw; between two players, the opponent must answer `yes` or `no`.
 - **Promotion**: if your move pushes a pawn to the last rank, the program will prompt you for the promotion piece (`queen`, `rook`, `bishop`, or `knight`).
 
 The game ends automatically on checkmate, and on the automatic draws (stalemate, insufficient material, fivefold repetition, 75-move rule).
 
-This section is about a local game, two players on the same console. To play online from the console, see [How to play online](#how-to-play-online).
+With `--pvp`, two players play on the same console, each one in turn. To play online from the console, see [How to play online](#how-to-play-online).
 
 ---
 
@@ -697,6 +730,7 @@ ninja -C build-test
 ./build-test/tests/test_engine
 ./build-test/tests/test_server
 ./build-test/tests/test_uci
+./build-test/tests/test_options
 ```
 
 Or via Meson's built-in test command:
@@ -736,14 +770,25 @@ The tests are in `frontend/e2e/`: page objects (`pages/`), fixtures to open seve
 
 ## Performance
 
-The `--bench` mode included in the repository (depth 6, across the 35 test positions) reports the following, for reference, on the project's development machine:
+The results of each version are in [`benchmarks/`](benchmarks/README.md), measured on the project's development machine (AMD Ryzen 7 7700X, 16 threads):
 
-- **~1.25 billion nodes/second** at peak
-- **~750 million nodes/second** on average
+| Version | Move generation (perft 6, 16 threads) | Search (depth 7, 1 thread) |
+|---|---|---|
+| 1.0.0 | 1.78 billion nodes/s | (no search) |
+| 1.1.0 | 1.71 billion nodes/s | 3.98 million nodes/s |
+| 1.2.0 | 1.69 billion nodes/s | 3.99 million nodes/s |
 
-Full results for each engine version are stored in `src/engine/benchmark/` (`v1.0/`, `v1.1/`, ...). These folders follow the engine's own versions, from before the first release of the project (`v1.0.0`).
+The move generation benchmark is still useful next to the search one: it measures move generation alone (generation, make / unmake), which the search's speed depends on but hides behind everything else it does.
 
-These numbers depend heavily on the hardware used (core count, clock speed, cache size); rerun `./build/src/main/chess --bench <depth>` on your own machine to get a representative measurement.
+To record a new version's results, or test a change:
+
+```bash
+scripts/bench.sh                     # benchmarks/v<version>/perft.txt and search.txt (version from meson.build)
+scripts/strength.sh . 1900 2200      # score against Stockfish limited to these levels
+scripts/sprt.sh . dev                # is the working tree stronger than dev ?
+```
+
+These numbers depend heavily on the hardware (core count, clock speed, cache size): rerun the benchmarks on your own machine to compare versions.
 
 ---
 

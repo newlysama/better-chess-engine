@@ -44,9 +44,15 @@ static int run([[maybe_unused]] const options::Options& options)
     return 0;
 
 #else
-    if (options.benchmark)
+    if (options.benchmark == options::Benchmark::PERFT)
     {
-        engine::benchmark::benchmark_perft(options.benchmark_depth);
+        engine::benchmark::runPerftBenchmark(options.benchmark_depth);
+        return 0;
+    }
+
+    if (options.benchmark == options::Benchmark::SEARCH)
+    {
+        engine::benchmark::runSearchBenchmark(options.benchmark_depth);
         return 0;
     }
 
@@ -85,7 +91,14 @@ static int run([[maybe_unused]] const options::Options& options)
         console_runner::ConsoleRunner runner =
             fen.has_value() ? console_runner::ConsoleRunner{fen.value()} : console_runner::ConsoleRunner{};
 
-        runner.runGame();
+        if (options.pvp)
+        {
+            runner.runGame();
+        }
+        else
+        {
+            runner.runEngineGame(options.color, options.level);
+        }
     }
     catch (const std::invalid_argument& e)
     {

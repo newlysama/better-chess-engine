@@ -88,6 +88,27 @@ namespace test
         EXPECT_FALSE(room.removeSpectator("carol"));
     }
 
+    // Scenario: the engine takes a seat, and plays with its token.
+    TEST(RoomTest, RoomWithTheEngine)
+    {
+        Room room{"ABCDEF"};
+        ASSERT_TRUE(room.takeSeat("alice", Color::BLACK).has_value());
+        ASSERT_TRUE(room.seatEngine(Color::WHITE, EngineLevel::HARD).has_value());
+
+        EXPECT_EQ(room.getPhase(), RoomPhase::PLAYING);
+        EXPECT_EQ(room.getEngineColor(), Color::WHITE);
+        EXPECT_EQ(room.getEngineLevel(), EngineLevel::HARD);
+        EXPECT_TRUE(room.isEngineToMove());
+
+        ASSERT_TRUE(room.playMove(ENGINE_TOKEN, "e2e4").has_value());
+        EXPECT_FALSE(room.isEngineToMove());
+
+        // A human game has no engine
+        Room human{"GHJKMN"};
+        EXPECT_FALSE(human.getEngineColor().has_value());
+        EXPECT_FALSE(human.isEngineToMove());
+    }
+
     // ---------------------------------------------------------------------
     // 2. MOVES
     // ---------------------------------------------------------------------
@@ -214,4 +235,5 @@ namespace test
         EXPECT_EQ(room.getEndReason(), EndReason::THREEFOLD_REPETITION);
         EXPECT_FALSE(room.getWinner().has_value());
     }
+
 } // namespace test

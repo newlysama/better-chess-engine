@@ -28,3 +28,6 @@ engine_dep = declare_dependency(
   include_directories: [inc_src],
   dependencies: engine_deps
 )
+
+# Performance benchmarks (perft and search), built on the whole engine
+subdir('benchmark/')

@@ -13,17 +13,38 @@
 #include <cstdint>
 #include <expected>
 #include <optional>
+#include <random>
 #include <string>
 #include <string_view>
 #include <vector>
 
+#include "engine/benchmark/benchmark.h"
+#include "engine/core/enums.h"
+#include "engine/search/engine_player.h"
+
 // clang-format off
 namespace options
 {
+    /**
+     * @enum  Benchmark
+     * @brief The performance benchmarks.
+     */
+    enum class Benchmark
+    {
+        PERFT,  // Move generation
+        SEARCH, // Search at a fixed depth
+    };
+
+    inline const std::string BENCH_USAGE = "Usage : ./chess --bench perft <depth> (1 <= depth <= 10) | "
+                                           "--bench search [<depth>] (1 <= depth <= 20, default 7)";
+
     struct Options
     {
         std::optional<std::string> fen{};
-        bool benchmark{false};
+        std::optional<engine::core::Color> color{};          // Player's color against the engine (asked if not set)
+        std::optional<engine::search::EngineLevel> level{}; // Engine's level (asked if not set)
+        bool pvp{false};                                    // Two players on the same console, no engine
+        std::optional<Benchmark> benchmark{};
         int benchmark_depth{0};
         bool server{false};
         std::string address{"127.0.0.1"};
@@ -53,22 +74,132 @@ namespace options
     }
 
     /**
-     * @brief Parse the --bench depth argument.
+     * @brief Parse the benchmark options : --bench perft <depth> or --bench search [<depth>].
      *
-     * @param [in] depthStr : the depth as entered by the user
-     * @return int : the depth, or an error message if not an integer in [1, 10]
+     * @param [in]      args : the command-line arguments, starting with --bench
+     * @param [in, out] opt  : the options to fill
+     * @return nothing / error message if the benchmark or its depth is invalid
      */
-    inline std::expected<int, std::string> parseBenchDepth(const std::string& depthStr)
+    inline std::expected<void, std::string> parseBenchOptions(const std::vector<std::string>& args, Options& opt)
     {
-        int depth = 0;
-        auto [end, ec] = std::from_chars(depthStr.data(), depthStr.data() + depthStr.size(), depth);
-
-        if (ec != std::errc{} || end != depthStr.data() + depthStr.size() || depth < 1 || depth > 10)
+        if (args.size() < 2 || args.size() > 3 || args[0] != "--bench")
         {
-            return std::unexpected("Usage : ./chess --bench <depth> (1 <= depth <= 10)");
+            return std::unexpected(BENCH_USAGE);
         }
 
-        return depth;
+        int maxDepth = 0;
+        if (args[1] == "perft" && args.size() == 3)
+        {
+            opt.benchmark = Benchmark::PERFT;
+            maxDepth = engine::benchmark::MAX_PERFT_DEPTH;
+        }
+        else if (args[1] == "search")
+        {
+            opt.benchmark = Benchmark::SEARCH;
+            maxDepth = engine::benchmark::MAX_SEARCH_DEPTH;
+            opt.benchmark_depth = engine::benchmark::DEFAULT_SEARCH_DEPTH;
+        }
+        else
+        {
+            return std::unexpected(BENCH_USAGE);
+        }
+
+        if (args.size() == 3)
+        {
+            const std::string& depthStr = args[2];
+            int depth = 0;
+            auto [end, ec] = std::from_chars(depthStr.data(), depthStr.data() + depthStr.size(), depth);
+
+            if (ec != std::errc{} || end != depthStr.data() + depthStr.size() || depth < 1 || depth > maxDepth)
+            {
+                opt.benchmark.reset();
+                return std::unexpected(BENCH_USAGE);
+            }
+
+            opt.benchmark_depth = depth;
+        }
+
+        return std::expected<void, std::string>{};
+    }
+
+    /**
+     * @brief Parse the options of a game in the console, in any order :
+     * [--fen <fen>] [--white | --black | --random] [--easy | --medium | --hard], or [--fen <fen>] --pvp.
+     * --random picks the player's color now.
+     *
+     * @param [in]      args  : the command-line arguments
+     * @param [in, out] opt   : the options to fill
+     * @param [in]      usage : the error message for an unknown option
+     * @return nothing / error message if an option is invalid, repeated or conflicting
+     */
+    inline std::expected<void, std::string> parseGameOptions(const std::vector<std::string>& args, Options& opt,
+                                                             const std::string& usage)
+    {
+        bool colorGiven = false;
+
+        for (std::size_t i = 0; i < args.size(); i++)
+        {
+            const std::string& arg = args[i];
+
+            if (arg == "--fen")
+            {
+                if (i + 1 >= args.size())
+                {
+                    return std::unexpected(usage);
+                }
+
+                if (opt.fen.has_value())
+                {
+                    return std::unexpected("Give one FEN only");
+                }
+
+                opt.fen = args[++i];
+            }
+            else if (arg == "--white" || arg == "--black" || arg == "--random")
+            {
+                if (colorGiven)
+                {
+                    return std::unexpected("Choose one color : --white, --black or --random");
+                }
+
+                colorGiven = true;
+
+                if (arg == "--random")
+                {
+                    std::random_device device;
+                    opt.color = std::bernoulli_distribution(0.5)(device) ? engine::core::Color::WHITE
+                                                                          : engine::core::Color::BLACK;
+                }
+                else
+                {
+                    opt.color = arg == "--white" ? engine::core::Color::WHITE : engine::core::Color::BLACK;
+                }
+            }
+            else if (arg.starts_with("--") && engine::search::parseEngineLevel(arg.substr(2)).has_value())
+            {
+                if (opt.level.has_value())
+                {
+                    return std::unexpected("Choose one level : --easy, --medium or --hard");
+                }
+
+                opt.level = engine::search::parseEngineLevel(arg.substr(2));
+            }
+            else if (arg == "--pvp")
+            {
+                opt.pvp = true;
+            }
+            else
+            {
+                return std::unexpected(usage);
+            }
+        }
+
+        if (opt.pvp && (colorGiven || opt.level.has_value()))
+        {
+            return std::unexpected("--pvp is a game between two players : it takes no color nor level");
+        }
+
+        return std::expected<void, std::string>{};
     }
 
     /**
@@ -156,10 +287,11 @@ namespace options
      * @brief Validate argv and return Options or an error message.
      *
      * - generate_magics builds take no option.
-     * - Every other build accepts --bench <depth>.
-     * - Console builds also accept --fen <fen>, and start a game when no option is given.
+     * - Every other build accepts --bench perft <depth> and --bench search [<depth>].
+     * - Console builds start a game against the engine : [--fen <fen>] [--white | --black | --random]
+     *   [--easy | --medium | --hard] (what is not given is asked), or between two players : [--fen <fen>] --pvp.
      * - Server builds also accept [--server] [--address <ip>] [--port <port>], and start the server.
-     * - Console + server builds start a game by default ([--fen <fen>]), the server with
+     * - Console + server builds start a game by default (same options as console builds), the server with
      *   --server [--address <ip>] [--port <port>], or an online game in the console with
      *   --connect <url> [--name <name>] [--token <token>].
      * - UCI builds take no other option : they speak UCI on stdin / stdout.
@@ -176,33 +308,23 @@ namespace options
             }
             return opt;
         #else
-            // --bench <depth>
-            if (args.size() == 2 && args[0] == "--bench")
+            // --bench perft <depth> | --bench search [<depth>]
+            if (!args.empty() && args[0] == "--bench")
             {
-                auto depth = parseBenchDepth(args[1]);
-                if (!depth)
+                auto parsed = parseBenchOptions(args, opt);
+                if (!parsed)
                 {
-                    return std::unexpected(depth.error());
+                    return std::unexpected(parsed.error());
                 }
 
-                opt.benchmark = true;
-                opt.benchmark_depth = depth.value();
                 return opt;
             }
 
             #if defined(RUN_SERVER) && defined(PLAY_CONSOLE)
-                const std::string usage = "Usage : ./chess [--fen <fen>] | --server [--address <ip>] [--port <port>] | "
-                                          "--connect <url> [--name <name>] [--token <token>] | --bench <depth>";
-
-                if (args.empty())
-                    return opt;
-
-                // --fen <FEN>
-                if (args.size() == 2 && args[0] == "--fen")
-                {
-                    opt.fen = std::string(args[1]);
-                    return opt;
-                }
+                const std::string usage = "Usage : ./chess [--fen <fen>] [--white | --black | --random] "
+                                          "[--easy | --medium | --hard] | [--fen <fen>] --pvp | "
+                                          "--server [--address <ip>] [--port <port>] | "
+                                          "--connect <url> [--name <name>] [--token <token>] | --bench perft <depth> | --bench search [<depth>]";
 
                 // --connect <url> [--name <name>] [--token <token>]
                 if (args[0] == "--connect")
@@ -228,15 +350,22 @@ namespace options
                     return opt;
                 }
 
-                return std::unexpected(usage);
+                // A game in the console
+                auto parsed = parseGameOptions(args, opt, usage);
+                if (!parsed)
+                {
+                    return std::unexpected(parsed.error());
+                }
+
+                return opt;
             #elif defined(RUN_UCI)
                 if (!args.empty())
                 {
-                    return std::unexpected("Usage : ./chess [--bench <depth>] (speaks UCI on stdin / stdout)");
+                    return std::unexpected("Usage : ./chess [--bench perft <depth> | --bench search [<depth>]] (speaks UCI on stdin / stdout)");
                 }
                 return opt;
             #elif defined(RUN_SERVER)
-                const std::string usage = "Usage : ./chess [--server] [--address <ip>] [--port <port>] | --bench <depth>";
+                const std::string usage = "Usage : ./chess [--server] [--address <ip>] [--port <port>] | --bench perft <depth> | --bench search [<depth>]";
 
                 // --server is optional : this build only runs the server
                 auto parsed = parseServerOptions(args, (!args.empty() && args[0] == "--server") ? 1 : 0, opt, usage);
@@ -247,20 +376,19 @@ namespace options
 
                 return opt;
             #elif defined(PLAY_CONSOLE)
-                if (args.empty())
-                    return opt;
+                const std::string usage = "Usage : ./chess [--fen <fen>] [--white | --black | --random] "
+                                          "[--easy | --medium | --hard] | [--fen <fen>] --pvp | --bench perft <depth> | --bench search [<depth>]";
 
-                // --fen <FEN>
-                if (args.size() == 2 && args[0] == "--fen")
+                auto parsed = parseGameOptions(args, opt, usage);
+                if (!parsed)
                 {
-                    opt.fen = std::string(args[1]);
-                    return opt;
+                    return std::unexpected(parsed.error());
                 }
 
-                return std::unexpected("Usage : ./chess [--fen <fen> | --bench <depth>]");
+                return opt;
             #else
                 return std::unexpected(
-                    "Usage : ./chess --bench <depth> (build with -Dconsole=true, -Dserver=true or -Duci=true to play)");
+                    "Usage : ./chess --bench perft <depth> | --bench search [<depth>] (build with -Dconsole=true, -Dserver=true or -Duci=true to play)");
             #endif
         #endif
     }

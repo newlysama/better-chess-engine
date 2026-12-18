@@ -1,7 +1,7 @@
 project(
   'better-chess-engine',
   'cpp',
-  version : '0.1.0',
+  version : '1.2.0',
   default_options: [
     'cpp_std=c++23',
     'warning_level=3',
@@ -28,6 +28,7 @@ tbb_dep = dependency(
 # Global project arguments
 add_project_arguments(
   '-DPROJECT_ROOT="' + meson.project_source_root() + '"',
+  '-DPROJECT_VERSION="' + meson.project_version() + '"',
   language: 'cpp'
 )
 
