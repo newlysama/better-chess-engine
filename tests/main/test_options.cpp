@@ -4,7 +4,8 @@
  * @copyright Copyright 2025 Better Chess Engine
  * @par       This project is released under the MIT License
  *
- * @brief Tests the options of a game in the console : FEN, color, engine level and two-player mode.
+ * @brief Tests the command-line options : a game in the console (FEN, color, engine level, two-player mode)
+ * and the benchmarks.
  */
 
 #include <gtest/gtest.h>
@@ -128,6 +129,47 @@ namespace test
         EXPECT_EQ(parseGame({"--grandmaster"}).error(), USAGE);
         EXPECT_EQ(parseGame({"white"}).error(), USAGE);
         EXPECT_EQ(parseGame({"--"}).error(), USAGE);
+    }
+
+    // Scenario: the perft benchmark needs a depth, the search benchmark has a default one.
+    TEST(OptionsTest, Benchmarks)
+    {
+        Options opt;
+        ASSERT_TRUE(parseBenchOptions({"--bench", "perft", "6"}, opt).has_value());
+        EXPECT_EQ(opt.benchmark, Benchmark::PERFT);
+        EXPECT_EQ(opt.benchmark_depth, 6);
+
+        opt = Options{};
+        ASSERT_TRUE(parseBenchOptions({"--bench", "search"}, opt).has_value());
+        EXPECT_EQ(opt.benchmark, Benchmark::SEARCH);
+        EXPECT_EQ(opt.benchmark_depth, engine::benchmark::DEFAULT_SEARCH_DEPTH);
+
+        opt = Options{};
+        ASSERT_TRUE(parseBenchOptions({"--bench", "search", "12"}, opt).has_value());
+        EXPECT_EQ(opt.benchmark_depth, 12);
+    }
+
+    // Scenario: invalid benchmarks and depths show the usage.
+    TEST(OptionsTest, InvalidBenchmarks)
+    {
+        for (const std::vector<std::string>& args : std::vector<std::vector<std::string>>{
+                 {"--bench"},
+                 {"--bench", "perft"},
+                 {"--bench", "6"},
+                 {"--bench", "perft", "0"},
+                 {"--bench", "perft", "11"},
+                 {"--bench", "search", "21"},
+                 {"--bench", "search", "7x"},
+                 {"--bench", "search", "7", "8"},
+                 {"--bench", "nodes", "7"},
+        })
+        {
+            Options opt;
+            auto parsed = parseBenchOptions(args, opt);
+            ASSERT_FALSE(parsed.has_value());
+            EXPECT_EQ(parsed.error(), BENCH_USAGE);
+            EXPECT_FALSE(opt.benchmark.has_value());
+        }
     }
 
 } // namespace test

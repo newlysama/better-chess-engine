@@ -4,7 +4,7 @@
 app_src = files('main.cpp')
 
 #- Depedencies -#
-main_deps = [logging_dep, engine_dep, tbb_dep]
+main_deps = [logging_dep, engine_dep, benchmark_dep, tbb_dep]
 
 # If we compile with -Dconsole=true, compile the console_runner
 if console == true

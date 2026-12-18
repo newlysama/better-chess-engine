@@ -82,6 +82,13 @@ jobs:
             ./build/tests/test_options
           fi
 
+      - name: Benchmarks smoke test
+        run: |
+          if [[ "${{ matrix.mode }}" == "release" && "${{ matrix.generate_magics }}" != "true" ]]; then
+            ./build/src/main/chess --bench perft 3 | tail -5
+            ./build/src/main/chess --bench search 3 | tail -5
+          fi
+
       - name: UCI smoke test
         run: |
           if [[ "${{ matrix.uci }}" == "true" ]]; then

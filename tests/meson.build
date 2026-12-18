@@ -46,7 +46,7 @@ test('run-uci-tests', test_uci_exe)
 #- Options tests executable -#
 test_options_exe = executable('test_options',
   sources: tests_main_src,
-  dependencies: [gtest_dep, gtest_main_dep, engine_dep],
+  dependencies: [gtest_dep, gtest_main_dep, engine_dep, benchmark_dep],
   include_directories: inc_src,
 )
 

@@ -27,9 +27,14 @@
 #include "engine/game/game.h"
 #include "engine/search/search.h"
 
+#ifndef PROJECT_VERSION
+#define PROJECT_VERSION "unknown"
+#endif
+
 namespace uci
 {
     inline constexpr std::string_view ENGINE_NAME = "Better Chess Engine";
+    inline constexpr std::string_view ENGINE_VERSION = PROJECT_VERSION; // The project's version (meson.build)
     inline constexpr std::string_view ENGINE_AUTHOR = "Thibault Thomas";
 
     inline constexpr std::size_t DEFAULT_HASH_MB = 16; // Transposition table size
