@@ -41,23 +41,15 @@ export function Button({
 }
 
 export function Card({ className, ...props }: HTMLAttributes<HTMLDivElement>) {
-  return (
-    <div
-      className={clsx(
-        "rounded-2xl bg-stone-900/70 ring-1 ring-stone-800 backdrop-blur-sm shadow-xl shadow-black/20",
-        className,
-      )}
-      {...props}
-    />
-  );
+  return <div className={clsx("bg-ground ring-2 ring-ink", className)} {...props} />;
 }
 
 export function Input({ className, ...props }: React.InputHTMLAttributes<HTMLInputElement>) {
   return (
     <input
       className={clsx(
-        "h-10 w-full rounded-lg bg-stone-950/60 px-3 text-sm text-stone-100 ring-1 ring-inset ring-stone-700",
-        "placeholder:text-stone-500 focus:ring-2 focus:ring-amber-400 focus:outline-none",
+        "h-10 w-full bg-ground px-3 text-sm text-ink ring-2 ring-inset ring-ink",
+        "placeholder:text-ink/70 focus:ring-act focus:outline-none",
         className,
       )}
       {...props}

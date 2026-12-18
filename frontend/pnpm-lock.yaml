@@ -8,6 +8,9 @@ importers:
 
   .:
     dependencies:
+      '@fontsource-variable/jost':
+        specifier: ^5.3.1
+        version: 5.3.1
       chess.js:
         specifier: ^1.4.0
         version: 1.4.0
@@ -232,6 +235,9 @@ packages:
     peerDependenciesMeta:
       '@noble/hashes':
         optional: true
+
+  '@fontsource-variable/jost@5.3.1':
+    resolution: {integrity: sha512-G0jKj36J7k8vSCp+akdgGceSJBe8bRifYdB620zScwvh9YU1hdlFa3CSRVQ8LmMhdsCy+MRZWB3X8eyf+wvCaw==}
 
   '@humanfs/core@0.19.2':
     resolution: {integrity: sha512-UhXNm+CFMWcbChXywFwkmhqjs3PRCmcSa/hfBgLIb7oQ5HNb1wS0icWsGtSAUNgefHeI+eBrA8I1fxmbHsGdvA==}
@@ -1613,6 +1619,8 @@ snapshots:
 
   '@exodus/bytes@1.16.0':
     optional: true
+
+  '@fontsource-variable/jost@5.3.1': {}
 
   '@humanfs/core@0.19.2':
     dependencies:
