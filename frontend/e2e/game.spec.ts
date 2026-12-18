@@ -17,6 +17,59 @@ test.describe("Playing a game", () => {
     await alice.game.expectStatus("Your opponent's turn");
   });
 
+  test("copy failure is visible", async ({ newPlayer }) => {
+    const alice = await newPlayer("alice");
+    await alice.home.create();
+    const page = alice.game.page;
+    await page.context().grantPermissions([]);
+    // Runs in the browser : the clipboard rejects, as in an insecure context
+    await page.evaluate(
+      "Object.defineProperty(navigator, 'clipboard', { value: { writeText: () => Promise.reject(new Error('denied')) } })",
+    );
+
+    await page.getByRole("button", { name: "Copy link" }).click();
+    await expect(page.getByRole("alert").filter({ hasText: "Could not copy" })).toBeVisible();
+  });
+
+  test("invite screen fits without scrolling", async ({ newPlayer }) => {
+    for (const viewport of [
+      { width: 390, height: 844 },
+      { width: 1440, height: 900 },
+      { width: 375, height: 667 },
+    ]) {
+      const { home, game } = await newPlayer("alice", { viewport });
+      const code = await home.create();
+      await expect(game.roomCode).toHaveText(code);
+      const size = `${viewport.width}×${viewport.height}`;
+
+      expect(
+        await game.page.evaluate("document.scrollingElement.scrollHeight <= window.innerHeight + 1"),
+        `page at ${size}`,
+      ).toBe(true);
+      // The last controls are inside the viewport, not hidden in an inner scroller
+      for (const locator of [game.button("Copy link"), game.page.getByText("Waiting for a player…")]) {
+        const box = (await locator.boundingBox())!;
+        expect(box.y + box.height, `${await locator.innerText()} at ${size}`).toBeLessThanOrEqual(viewport.height);
+      }
+      // Phones with the share sheet get one more button: Share, then an outlined Copy link
+      if (viewport.width < 1024) {
+        await game.page.addInitScript("navigator.share = () => Promise.resolve()");
+        await game.page.reload();
+        await expect(game.button("Share")).toBeVisible();
+        expect(
+          await game.page.evaluate("document.scrollingElement.scrollHeight <= window.innerHeight + 1"),
+          `page with Share at ${size}`,
+        ).toBe(true);
+        for (const locator of [game.button("Copy link"), game.page.getByText("Waiting for a player…")]) {
+          const box = (await locator.boundingBox())!;
+          expect(box.y + box.height, `with Share at ${size}`).toBeLessThanOrEqual(viewport.height);
+        }
+      }
+      await game.button("Cancel the game").click();
+      await expect(game.page).toHaveURL(/\/$/);
+    }
+  });
+
   test("plays moves by click and by drag and drop", async ({ startGame }) => {
     const { white, black } = await startGame();
 

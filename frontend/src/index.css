@@ -18,6 +18,9 @@
   --radius-*: initial;
 }
 
+/* Short phone screens (375×667): the invite screen tightens to fit without scrolling. */
+@custom-variant short (@media (max-height: 719px) and (width < 64rem));
+
 html {
   color-scheme: light;
 }

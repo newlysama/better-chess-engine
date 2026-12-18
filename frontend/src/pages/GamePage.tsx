@@ -151,6 +151,11 @@ function Game({ room, role }: { room: RoomState; role: Role }) {
     };
   }, [t, statusText]);
 
+  // A player waiting for the opponent: the invite screen replaces the board
+  if (room.phase === "waiting" && myColor !== null) {
+    return <InvitePanel code={room.code} color={myColor} status={statusText} />;
+  }
+
   const result = room.phase === "finished" ? room.result : null;
 
   const bar = (color: Color) => (
@@ -259,16 +264,8 @@ function Game({ room, role }: { room: RoomState; role: Role }) {
         </div>
 
         <div className="flex min-h-10 flex-1 flex-col gap-2 lg:col-start-2 lg:row-start-3 lg:min-h-0">
-          {room.phase === "waiting" && myColor !== null ? (
-            <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
-              <InvitePanel code={room.code} />
-            </div>
-          ) : (
-            <>
-              <MoveList moves={played} startFen={room.startFen} ply={ply} onSelect={select} className="flex-1" />
-              <p className="hidden text-sm lg:block">{t("game.reviewHint")}</p>
-            </>
-          )}
+          <MoveList moves={played} startFen={room.startFen} ply={ply} onSelect={select} className="flex-1" />
+          <p className="hidden text-sm lg:block">{t("game.reviewHint")}</p>
         </div>
       </div>
 

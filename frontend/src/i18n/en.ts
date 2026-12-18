@@ -151,16 +151,17 @@ export const en = {
 
   // Invite panel
   "invite.sendCode": "Send this code to your opponent",
-  "invite.startsSoon": "The game starts as soon as your opponent joins.",
+  "invite.firstOpens": "The first person who opens the link plays against you.",
+  "invite.youPlayWhite": "You play white.",
+  "invite.youPlayBlack": "You play black.",
+  "invite.scan": "Next to your friend? They scan the code and the game starts.",
   "invite.share": "Share",
   "invite.shareText": "Play chess with me: {link}",
-  "invite.copyCode": "Copy the code",
   "invite.copyLink": "Copy link",
-  "invite.copySpectatorLink": "Copy the spectator link",
   "invite.copied": "Copied",
   "invite.copyFailed": "Could not copy. Select the code and copy it by hand.",
   "invite.qr": "QR code of the invitation link",
-  "invite.cancel": "Cancel",
+  "invite.cancel": "Cancel the game",
 
   // Connection and toasts
   "connection.connecting": "Connecting to the server…",
