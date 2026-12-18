@@ -1,0 +1,89 @@
+Commit   : 05063dd
+Date     : 2026-12-18
+CPU      : AMD Ryzen 7 7700X 8-Core Processor
+Threads  : 16
+Compiler : Debian clang version 19.1.7 (3+b1)
+OS       : Linux 6.12.121+deb13-amd64
+
+Better Chess Engine 1.1.0 : search benchmark
+Build     : release
+Depth     : 7
+Threads   : 1
+Positions : 35
+
+[ 1] rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1
+     nodes 264,430 | time 67 ms | nodes/s 3,937,020 | best g1f3 | score 28
+[ 2] r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 10
+     nodes 2,710,806 | time 750 ms | nodes/s 3,611,894 | best e2a6 | score -33
+[ 3] 8/2p5/3p4/KP5r/1R3p1k/8/4P1P1/8 w - - 0 11
+     nodes 83,597 | time 15 ms | nodes/s 5,566,824 | best b4f4 | score 41
+[ 4] 4rrk1/pp1n3p/3q2pQ/2p1pb2/2PP4/2P3N1/P2B2PP/4RRK1 b - - 7 19
+     nodes 1,566,451 | time 387 ms | nodes/s 4,040,723 | best f5d3 | score -28
+[ 5] rq3rk1/ppp2ppp/1bnpb3/3N2B1/3NP3/7P/PPPQ1PP1/2KR3R w - - 7 14
+     nodes 2,376,387 | time 589 ms | nodes/s 4,032,641 | best d5f6 | score 225
+[ 6] r1bq1r1k/1pp1n1pp/1p1p4/4p2Q/4Pp2/1BNP4/PPP2PPP/3R1RK1 w - - 2 14
+     nodes 1,711,537 | time 452 ms | nodes/s 3,782,469 | best d3d4 | score 67
+[ 7] r3r1k1/2p2ppp/p1p1bn2/8/1q2P3/2NPQN2/PPP3PP/R4RK1 b - - 2 15
+     nodes 3,259,036 | time 828 ms | nodes/s 3,935,629 | best b4b2 | score 29
+[ 8] r1bbk1nr/pp3p1p/2n5/1N4p1/2Np1B2/8/PPP2PPP/2KR1B1R w kq - 0 13
+     nodes 1,901,930 | time 478 ms | nodes/s 3,971,969 | best f4g3 | score 163
+[ 9] r1bq1rk1/ppp1nppp/4n3/3p3Q/3P4/1BP1B3/PP1N2PP/R4RK1 w - - 1 16
+     nodes 5,498,598 | time 1,400 ms | nodes/s 3,926,271 | best b3c2 | score -9
+[10] 4r1k1/r1q2ppp/ppp2n2/4P3/5Rb1/1N1BQ3/PPP3PP/R5K1 w - - 1 17
+     nodes 3,166,359 | time 782 ms | nodes/s 4,044,862 | best e3g3 | score 9
+[11] 2rqkb1r/ppp2p2/2npb1p1/1N1Nn2p/2P1PP2/8/PP2B1PP/R1BQK2R b KQ - 0 11
+     nodes 2,921,481 | time 799 ms | nodes/s 3,654,340 | best e5g4 | score -60
+[12] r1bq1r1k/b1p1npp1/p2p3p/1p6/3PP3/1B2NN2/PP3PPP/R2Q1RK1 w - - 1 16
+     nodes 1,321,163 | time 336 ms | nodes/s 3,927,590 | best d1c2 | score 69
+[13] 3r1rk1/p5pp/bpp1pp2/8/q1PP1P2/b3P3/P2NQRPP/1R2B1K1 b - - 6 22
+     nodes 2,237,501 | time 564 ms | nodes/s 3,965,421 | best a3b4 | score 69
+[14] r1q2rk1/2p1bppp/2Pp4/p6b/Q1PNp3/4B3/PP1R1PPP/2K4R w - - 2 18
+     nodes 1,251,031 | time 319 ms | nodes/s 3,919,405 | best h2h3 | score 40
+[15] 4k2r/1pb2ppp/1p2p3/1R1p4/3P4/2r1PN2/P4PPP/1R4K1 b - - 3 22
+     nodes 862,614 | time 196 ms | nodes/s 4,379,551 | best e8e7 | score 116
+[16] 3q2k1/pb3p1p/4pbp1/2r5/PpN2N2/1P2P2P/5PP1/Q2R2K1 b - - 4 26
+     nodes 843,224 | time 200 ms | nodes/s 4,215,824 | best d8e7 | score 55
+[17] 6k1/6p1/6Pp/ppp5/3pn2P/1P3K2/1PP2P2/3N4 b - - 0 1
+     nodes 50,846 | time 9 ms | nodes/s 5,087,652 | best e4f6 | score -46
+[18] 3b4/5kp1/1p1p1p1p/pP1PpP1P/P1P1P3/3KN3/8/8 w - - 0 1
+     nodes 17,392 | time 3 ms | nodes/s 5,793,471 | best e3c2 | score 50
+[19] 2K5/p7/7P/5pR1/8/5k2/r7/8 w - - 0 1
+     nodes 246,234 | time 40 ms | nodes/s 6,143,869 | best g5h5 | score 137
+[20] 8/6pk/1p6/8/PP3p1p/5P2/4KP1q/3Q4 w - - 0 1
+     nodes 260,090 | time 45 ms | nodes/s 5,693,489 | best d1c2 | score 57
+[21] 7k/3p2pp/4q3/8/4Q3/5Kp1/P6b/8 w - - 0 1
+     nodes 113,151 | time 22 ms | nodes/s 5,142,759 | best e4e6 | score -545
+[22] 8/2p5/8/2kPKp1p/2p4P/2P5/3P4/8 w - - 0 1
+     nodes 5,899 | time 0 ms | nodes/s 6,112,953 | best d5d6 | score 59
+[23] 8/1p3pp1/7p/5P1P/2k3P1/8/2K2P2/8 w - - 0 1
+     nodes 20,143 | time 3 ms | nodes/s 5,957,704 | best c2d2 | score -14
+[24] 8/pp2r1k1/2p1p3/3pP2p/1P1P1P1P/P5KR/8/8 w - - 0 1
+     nodes 48,690 | time 9 ms | nodes/s 5,408,798 | best g3f3 | score 22
+[25] 8/3p4/p1bk3p/Pp6/1Kp1PpPp/2P2P1P/2P5/5B2 b - - 0 1
+     nodes 17,171 | time 3 ms | nodes/s 5,161,106 | best c6a8 | score 54
+[26] 5k2/7R/4P2p/5K2/p1r2P1p/8/8/8 b - - 0 1
+     nodes 77,517 | time 13 ms | nodes/s 5,694,754 | best a4a3 | score 18
+[27] 6k1/6p1/P6p/r1N5/5p2/7P/1b3PP1/4R1K1 w - - 0 1
+     nodes 369,908 | time 72 ms | nodes/s 5,079,339 | best e1e8 | score 145
+[28] 1r3k2/4q3/2Pp3b/3Bp3/2Q2p2/1p1P2P1/1P2KP2/3N4 w - - 0 1
+     nodes 1,583,973 | time 364 ms | nodes/s 4,342,257 | best c4e4 | score 2
+[29] 6k1/4pp1p/3p2p1/P1pPb3/R7/1r2P1PP/3B1P2/6K1 w - - 0 1
+     nodes 247,475 | time 52 ms | nodes/s 4,691,380 | best a5a6 | score 165
+[30] 8/3p3B/5p2/5P2/p7/PP5b/k7/6K1 w - - 0 1
+     nodes 10,610 | time 1 ms | nodes/s 6,266,981 | best b3a4 | score 92
+[31] 5rk1/q6p/2p3bR/1pPp1rP1/1P1Pp3/P3B1Q1/1K3P2/R7 w - - 93 90
+     nodes 1,906,047 | time 447 ms | nodes/s 4,261,598 | best g3d6 | score 112
+[32] 4rrk1/1p1nq3/p7/2p1P1pp/3P2bp/3Q1Bn1/PPPB4/1K2R1NR w - - 40 21
+     nodes 6,131,391 | time 1,608 ms | nodes/s 3,811,366 | best h1h2 | score -116
+[33] r3k2r/3nnpbp/q2pp1p1/p7/Pp1PPPP1/4BNN1/1P5P/R2Q1RK1 w kq - 0 16
+     nodes 2,107,392 | time 554 ms | nodes/s 3,802,350 | best a1c1 | score 25
+[34] 3Qb1k1/1r2ppb1/pN1n2q1/Pp1Pp1Pr/4P2p/4BP2/4B1R1/1R5K b - - 11 40
+     nodes 1,290,534 | time 332 ms | nodes/s 3,881,608 | best h4h3 | score -64
+[35] 4k3/3q1r2/1N2r1b1/3ppN2/2nPP3/1B1R2n1/2R1Q3/3K4 w - - 5 1
+     nodes 2,090,716 | time 463 ms | nodes/s 4,514,503 | best b6d7 | score 153
+
+Total nodes     : 48,571,324
+Total time      : 12,217 ms
+Nodes/second    : 3,975,557
+Slowest position: 3,611,894 nodes/s
+Fastest position: 6,266,981 nodes/s
