@@ -122,6 +122,8 @@ export const fr: Record<MessageKey, string> = {
   "home.against": "contre {character}",
   "home.inviteFriend": "Inviter un ami",
   "home.haveCode": "J'ai un code",
+  "home.chooseOpponent": "Choisis ton adversaire",
+  "home.credit": "Pièces : jeu Cburnett de Colin M.L. Burnett, sous licence GPLv2+ ou CC BY-SA 3.0.",
 
   "settings.open": "Réglages",
   "settings.title": "Réglages",

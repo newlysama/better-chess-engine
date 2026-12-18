@@ -19,7 +19,7 @@ export default function App() {
     <div className="flex min-h-dvh flex-col">
       <Header />
       <ConnectionBanner />
-      <main className="mx-auto flex w-full max-w-6xl flex-1 flex-col px-4 pb-10 sm:px-6">
+      <main className="mx-auto flex w-full max-w-6xl flex-1 flex-col px-4 pb-10 md:px-10">
         {route.page === "game" ? <GamePage code={route.code} /> : <HomePage />}
       </main>
       <Toaster theme="dark" position="top-center" richColors closeButton />

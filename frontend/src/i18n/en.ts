@@ -130,6 +130,8 @@ export const en = {
   "home.against": "against {character}",
   "home.inviteFriend": "Invite a friend",
   "home.haveCode": "I have a code",
+  "home.chooseOpponent": "Choose your opponent",
+  "home.credit": "Chess pieces: Cburnett set by Colin M.L. Burnett, under GPLv2+ or CC BY-SA 3.0.",
 
   // Settings dialog
   "settings.open": "Settings",

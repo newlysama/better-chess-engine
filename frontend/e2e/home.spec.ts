@@ -51,6 +51,31 @@ test.describe("Home page", () => {
     await expect(game.status).toHaveText(/^(Your turn|The engine is thinking…)$/);
   });
 
+  test("engine CTA is above the fold on a phone", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto("/");
+    const box = await page.getByRole("button", { name: "Play the engine" }).boundingBox();
+    expect(box).not.toBeNull();
+    expect(box!.y).toBeLessThanOrEqual(700);
+    expect(box!.y + box!.height).toBeLessThanOrEqual(844);
+    // The way to a friend game shows too
+    const invite = await page.getByRole("link", { name: "Invite a friend" }).boundingBox();
+    expect(invite!.y + invite!.height).toBeLessThanOrEqual(844);
+  });
+
+  test("engine settings persist", async ({ page }) => {
+    await page.goto("/");
+    const level = page.getByRole("radiogroup", { name: "Engine level" });
+    const color = page.getByRole("radiogroup", { name: "Your color against the engine" });
+    await level.getByRole("radio", { name: "Hard" }).click();
+    await color.getByRole("radio", { name: "Black" }).click();
+
+    await page.reload();
+    await expect(level.getByRole("radio", { name: "Hard" })).toBeChecked();
+    await expect(color.getByRole("radio", { name: "Black" })).toBeChecked();
+    await expect(page.getByRole("button", { name: "Play the engine against Zug" })).toBeVisible();
+  });
+
   test("sends unknown paths and invalid game links home", async ({ page }) => {
     await page.goto("/nowhere");
     await expect(page.getByRole("button", { name: "Create a game" })).toBeVisible();

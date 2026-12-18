@@ -1,7 +1,7 @@
 import { expect, type Locator, type Page } from "@playwright/test";
 
 /**
- * The home page : name, new game, join or watch a game.
+ * The home page : play the engine, new game, join or watch a game ; the name is in the settings dialog.
  */
 export class HomePage {
   readonly page: Page;
@@ -29,6 +29,8 @@ export class HomePage {
   }
 
   async setName(name: string) {
+    // The name lives in the settings dialog : Save closes it
+    await this.page.getByRole("button", { name: "Settings" }).click();
     await this.nameInput.fill(name);
     await this.saveName.click();
     await expect(this.page.locator("header")).toContainText(name);

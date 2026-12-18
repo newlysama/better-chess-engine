@@ -1,196 +1,215 @@
 import clsx from "clsx";
-import { Bot, Eye, Play, Swords, UserRound } from "lucide-react";
 import { useState, type FormEvent } from "react";
 
-import { Button, Card, Input } from "../components/ui";
+import { characterFor } from "../characters";
+import { IsoBoard } from "../components/IsoBoard";
+import { Shape } from "../components/Shape";
+import { useT } from "../i18n";
+import { loadSettings, saveSettings } from "../lib/settings";
 import { normalizeRoomCode, type Color, type EngineLevel } from "../protocol/messages";
 import { useStore } from "../store";
 
-const LEVEL_CHOICES: { value: EngineLevel; label: string }[] = [
-  { value: "easy", label: "Easy" },
-  { value: "medium", label: "Medium" },
-  { value: "hard", label: "Hard" },
-];
+type ColorChoice = Color | "random";
 
-const COLOR_CHOICES: { value: Color | "random"; label: string }[] = [
-  { value: "white", label: "White" },
-  { value: "random", label: "Random" },
-  { value: "black", label: "Black" },
-];
+const LEVELS: EngineLevel[] = ["easy", "medium", "hard"];
+const COLORS: ColorChoice[] = ["white", "random", "black"];
+const SHAPE_COLOR = { mark: "text-mark", act: "text-act", end: "text-end" } as const;
+
+const FOCUS = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink";
 
 export function HomePage() {
-  const room = useStore((state) => state.room);
-  const role = useStore((state) => state.role);
-  const navigate = useStore((state) => state.navigate);
+  const t = useT();
+  const createRoom = useStore((state) => state.createRoom);
+  const [level, setLevel] = useState<EngineLevel>(() => loadSettings().level);
+  const [color, setColor] = useState<ColorChoice>(() => loadSettings().color);
+  const character = characterFor(level);
 
-  return (
-    <div className="flex flex-1 flex-col items-center justify-center gap-10 py-6">
-      <div className="max-w-xl text-center">
-        <h1 className="text-4xl font-semibold tracking-tight text-balance sm:text-5xl">
-          Play chess with a friend, <span className="text-amber-400">right now</span>.
-        </h1>
-        <p className="mt-4 text-stone-400 text-pretty">
-          Create a game, send the invitation code, and play. Or take on the engine. No account needed. Anyone with the
-          code can watch.
-        </p>
-      </div>
-
-      {room && role && (
-        <Card className="flex w-full max-w-3xl flex-wrap items-center justify-between gap-3 px-5 py-4">
-          <div className="text-sm">
-            <div className="font-medium">
-              {room.phase === "playing" ? "You have a game in progress" : "You are in a game room"}
-            </div>
-            <div className="text-stone-400">
-              Room <span className="font-mono text-amber-300">{room.code}</span>
-              {role === "spectator" ? ", as a spectator" : `, playing ${role}`}
-            </div>
-          </div>
-          <Button
-            variant="primary"
-            onClick={() => navigate({ page: "game", code: room.code, watch: role === "spectator" })}
-          >
-            <Play className="h-4 w-4" />
-            Back to the game
-          </Button>
-        </Card>
-      )}
-
-      <div className="grid w-full max-w-3xl gap-5 md:grid-cols-2">
-        <NameCard />
-        <CreateCard />
-        <JoinCard />
-        <AiCard />
-      </div>
-    </div>
-  );
-}
-
-function CardTitle({ icon, title, subtitle }: { icon: React.ReactNode; title: string; subtitle: string }) {
-  return (
-    <div className="mb-4 flex items-start gap-3">
-      <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-amber-400/10 text-amber-400 ring-1 ring-amber-400/20">
-        {icon}
-      </div>
-      <div>
-        <h2 className="font-semibold">{title}</h2>
-        <p className="text-sm text-stone-400">{subtitle}</p>
-      </div>
-    </div>
-  );
-}
-
-function NameCard() {
-  const name = useStore((state) => state.name);
-  const setName = useStore((state) => state.setName);
-  const [draft, setDraft] = useState(name);
-
-  const save = (event: FormEvent) => {
-    event.preventDefault();
-    setName(draft);
+  const pickLevel = (next: EngineLevel) => {
+    setLevel(next);
+    saveSettings({ level: next });
+  };
+  const pickColor = (next: ColorChoice) => {
+    setColor(next);
+    saveSettings({ color: next });
   };
 
-  const changed = draft.trim() !== name;
-
   return (
-    <Card className="p-5">
-      <CardTitle icon={<UserRound className="h-5 w-5" />} title="Your name" subtitle="Shown to your opponent." />
-      <form onSubmit={save} className="flex gap-2">
-        <Input
-          value={draft}
-          maxLength={24}
-          placeholder="Anonymous"
-          aria-label="Your name"
-          onChange={(event) => setDraft(event.target.value)}
-          onBlur={() => changed && draft.trim() && setName(draft)}
-        />
-        <Button type="submit" disabled={!changed || !draft.trim()}>
-          Save
-        </Button>
-      </form>
-    </Card>
+    <div className="flex flex-col pt-1 lg:pt-10">
+      <ResumeBar />
+
+      <div className="flex flex-col gap-3.5 lg:grid lg:grid-cols-[minmax(0,1fr)_26rem] lg:items-center lg:gap-12">
+        <IsoBoard className="h-[330px] lg:h-[600px]" />
+
+        <section aria-labelledby="home-opponent" className="flex flex-col gap-3.5 lg:gap-5">
+          <h2 id="home-opponent" className="text-lg font-bold lg:text-2xl">
+            {t("home.chooseOpponent")}
+          </h2>
+
+          <div role="radiogroup" aria-label={t("home.engineLevel")} className="grid grid-cols-3 gap-2">
+            {LEVELS.map((value) => {
+              const c = characterFor(value);
+              const checked = value === level;
+              return (
+                <button
+                  key={value}
+                  type="button"
+                  role="radio"
+                  aria-checked={checked}
+                  onClick={() => pickLevel(value)}
+                  className={clsx(
+                    "flex h-26 flex-col justify-between p-2.5 text-left ring-2 ring-ink ring-inset lg:h-32 lg:p-3",
+                    checked ? "bg-ink text-ground" : "hover:bg-ink/5 active:bg-ink/10",
+                    FOCUS,
+                  )}
+                >
+                  <span className="flex items-start justify-between gap-1">
+                    <Shape kind={c.shape} size={26} className={SHAPE_COLOR[c.color]} />
+                    <span className="text-[13px]">{t(`level.${value}`)}</span>
+                  </span>
+                  <span>
+                    <span className="block text-base font-bold">{c.name}</span>
+                    <span className="block text-[13px] leading-tight">{t(c.tagKey)}</span>
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+
+          <ColorGroup label={t("home.engineColor")} value={color} onChange={pickColor} />
+
+          <button
+            type="button"
+            onClick={() => createRoom(color, level)}
+            className={clsx(
+              "flex h-[58px] items-center justify-between bg-act px-5 text-left text-white hover:bg-[#c2221b] active:translate-y-px lg:h-16",
+              FOCUS,
+            )}
+          >
+            <span className="flex flex-col">
+              <span className="text-[19px] leading-6 font-bold">{t("home.playEngine")}</span>{" "}
+              <span className="text-sm leading-5">{t("home.against", { character: character.name })}</span>
+            </span>
+            <svg width="14" height="18" viewBox="0 0 14 18" fill="currentColor" aria-hidden="true">
+              <polygon points="0,0 14,9 0,18" />
+            </svg>
+          </button>
+
+          <div className="flex justify-between text-[15px]">
+            <a href="#home-invite" className="font-bold underline-offset-4 hover:text-act hover:underline">
+              {t("home.inviteFriend")}
+            </a>
+            <a href="#home-code" className="underline-offset-4 hover:text-act hover:underline">
+              {t("home.haveCode")}
+            </a>
+          </div>
+        </section>
+      </div>
+
+      <div className="mt-12 grid gap-10 border-t-2 border-ink pt-8 md:grid-cols-2 md:gap-12">
+        <InviteSection />
+        <CodeSection />
+      </div>
+
+      <p className="mt-12 text-[13px]">{t("home.credit")}</p>
+    </div>
   );
 }
 
-function CreateCard() {
-  const createRoom = useStore((state) => state.createRoom);
-  const [color, setColor] = useState<Color | "random">("random");
-
-  return (
-    <Card className="p-5">
-      <CardTitle icon={<Swords className="h-5 w-5" />} title="New game" subtitle="Get an invitation code to share." />
-      <ChoiceGroup label="Your color" value={color} onChange={setColor} choices={COLOR_CHOICES} swatches />
-      <Button variant="primary" size="lg" className="w-full" onClick={() => createRoom(color)}>
-        Create a game
-      </Button>
-    </Card>
-  );
-}
-
-/**
- * A group of exclusive choices (radio buttons styled as a segmented control).
- */
-function ChoiceGroup<T extends string>({
+function ColorGroup({
   label,
+  labelledBy,
   value,
   onChange,
-  choices,
-  swatches = false,
 }: {
-  label: string;
-  value: T;
-  onChange: (value: T) => void;
-  choices: { value: T; label: string }[];
-  swatches?: boolean;
+  label?: string;
+  labelledBy?: string;
+  value: ColorChoice;
+  onChange: (value: ColorChoice) => void;
 }) {
+  const t = useT();
   return (
-    <div
-      className="mb-3 grid grid-cols-3 gap-1 rounded-lg bg-stone-950/60 p-1 ring-1 ring-stone-800"
-      role="radiogroup"
-      aria-label={label}
-    >
-      {choices.map((choice) => (
+    <div role="radiogroup" aria-label={label} aria-labelledby={labelledBy} className="flex ring-2 ring-ink">
+      {COLORS.map((choice) => (
         <button
-          key={choice.value}
+          key={choice}
           type="button"
           role="radio"
-          aria-checked={value === choice.value}
-          onClick={() => onChange(choice.value)}
+          aria-checked={choice === value}
+          onClick={() => onChange(choice)}
           className={clsx(
-            "flex items-center justify-center gap-2 rounded-md py-1.5 text-sm transition-colors",
-            value === choice.value ? "bg-stone-700 text-stone-50" : "text-stone-400 hover:text-stone-200",
+            "h-11 flex-1 text-[15px] font-medium not-first:border-l-2 not-first:border-ink",
+            choice === value ? "bg-ink text-ground" : "hover:bg-ink/5 active:bg-ink/10",
+            FOCUS,
           )}
         >
-          {swatches && <ColorSwatch color={choice.value as Color | "random"} />}
-          {choice.label}
+          {t(`color.${choice}`)}
         </button>
       ))}
     </div>
   );
 }
 
-function ColorSwatch({ color }: { color: Color | "random" }) {
-  if (color === "random") {
-    return (
-      <span className="h-3 w-3 rounded-full bg-[linear-gradient(90deg,var(--color-stone-100)_50%,var(--color-stone-800)_50%)] ring-1 ring-stone-500" />
-    );
+function ResumeBar() {
+  const t = useT();
+  const room = useStore((state) => state.room);
+  const role = useStore((state) => state.role);
+  const navigate = useStore((state) => state.navigate);
+  if (!room || !role) {
+    return null;
   }
   return (
-    <span
-      className={clsx(
-        "h-3 w-3 rounded-full ring-1 ring-stone-500",
-        color === "white" ? "bg-stone-100" : "bg-stone-800",
-      )}
-    />
+    <div className="mb-3.5 flex flex-wrap items-center justify-between gap-3 bg-ink px-4 py-3 text-ground">
+      <div className="text-[15px]">
+        <div className="font-bold">{t(room.phase === "playing" ? "home.gameInProgress" : "home.inRoom")}</div>
+        <div>
+          {role === "spectator"
+            ? t("home.roomSpectator", { code: room.code })
+            : t("home.roomPlaying", { code: room.code, color: t(`color.${role}`) })}
+        </div>
+      </div>
+      <button
+        type="button"
+        onClick={() => navigate({ page: "game", code: room.code, watch: role === "spectator" })}
+        className="h-11 bg-act px-4 font-bold text-white hover:bg-[#c2221b] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ground"
+      >
+        {t("home.backToGame")}
+      </button>
+    </div>
   );
 }
 
-function JoinCard() {
+function InviteSection() {
+  const t = useT();
+  const createRoom = useStore((state) => state.createRoom);
+  const [color, setColor] = useState<ColorChoice>("random");
+
+  return (
+    <section id="home-invite" aria-labelledby="home-invite-title" className="flex scroll-mt-4 flex-col gap-3.5">
+      <h2 id="home-invite-title" className="text-lg font-bold lg:text-2xl">
+        {t("home.inviteFriend")}
+      </h2>
+      <span id="home-invite-color" className="text-[15px]">
+        {t("home.yourColor")}
+      </span>
+      <ColorGroup labelledBy="home-invite-color" value={color} onChange={setColor} />
+      <button
+        type="button"
+        onClick={() => createRoom(color)}
+        className={clsx("h-[52px] bg-ink text-base font-bold text-ground hover:bg-ink/85", FOCUS)}
+      >
+        {t("home.createGame")}
+      </button>
+    </section>
+  );
+}
+
+function CodeSection() {
+  const t = useT();
   const joinRoom = useStore((state) => state.joinRoom);
   const pendingJoin = useStore((state) => state.pendingJoin);
   const [input, setInput] = useState("");
-
   const code = normalizeRoomCode(input);
+  const disabled = !code || pendingJoin !== null;
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
@@ -200,53 +219,42 @@ function JoinCard() {
   };
 
   return (
-    <Card className="p-5">
-      <CardTitle icon={<Play className="h-5 w-5" />} title="Join a game" subtitle="Enter the code you received." />
-      <form onSubmit={submit} className="space-y-3">
-        <Input
+    <section id="home-code" aria-labelledby="home-code-title" className="flex scroll-mt-4 flex-col gap-3.5">
+      <h2 id="home-code-title" className="text-lg font-bold lg:text-2xl">
+        {t("home.haveCode")}
+      </h2>
+      <form onSubmit={submit} className="flex flex-col gap-3.5">
+        <label htmlFor="home-code-input" className="text-[15px]">
+          {t("home.invitationCode")}
+        </label>
+        <input
+          id="home-code-input"
           value={input}
           onChange={(event) => setInput(event.target.value.toUpperCase())}
           placeholder="K7MQ2X"
           maxLength={6}
           autoComplete="off"
           spellCheck={false}
-          aria-label="Invitation code"
-          className="h-12 text-center font-mono text-xl tracking-[0.4em] uppercase"
+          className="h-14 w-full bg-ground px-3 text-center text-2xl font-bold tracking-[0.35em] uppercase tabular-nums ring-2 ring-ink ring-inset placeholder:text-ink/60 focus:ring-act focus:outline-none"
         />
         <div className="grid grid-cols-2 gap-2">
-          <Button type="submit" variant="primary" disabled={!code || pendingJoin !== null}>
-            <Play className="h-4 w-4" />
-            Play
-          </Button>
-          <Button disabled={!code || pendingJoin !== null} onClick={() => code && joinRoom(code, "spectator")}>
-            <Eye className="h-4 w-4" />
-            Watch
-          </Button>
+          <button
+            type="submit"
+            disabled={disabled}
+            className={clsx("h-[52px] bg-ink font-bold text-ground hover:bg-ink/85 disabled:opacity-40", FOCUS)}
+          >
+            {t("home.play")}
+          </button>
+          <button
+            type="button"
+            disabled={disabled}
+            onClick={() => code && joinRoom(code, "spectator")}
+            className={clsx("h-[52px] font-bold ring-2 ring-ink ring-inset hover:bg-ink/5 disabled:opacity-40", FOCUS)}
+          >
+            {t("home.watch")}
+          </button>
         </div>
       </form>
-    </Card>
-  );
-}
-
-function AiCard() {
-  const createRoom = useStore((state) => state.createRoom);
-  const [color, setColor] = useState<Color | "random">("white");
-  const [level, setLevel] = useState<EngineLevel>("medium");
-
-  return (
-    <Card className="p-5">
-      <CardTitle icon={<Bot className="h-5 w-5" />} title="Play the engine" subtitle="A game against the computer." />
-      <ChoiceGroup label="Engine level" value={level} onChange={setLevel} choices={LEVEL_CHOICES} />
-      <ChoiceGroup
-        label="Your color against the engine"
-        value={color}
-        onChange={setColor}
-        choices={COLOR_CHOICES}
-        swatches
-      />
-      <Button size="lg" className="w-full" onClick={() => createRoom(color, level)}>
-        Play the engine
-      </Button>
-    </Card>
+    </section>
   );
 }
