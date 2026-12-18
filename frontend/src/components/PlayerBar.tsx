@@ -2,7 +2,7 @@ import clsx from "clsx";
 
 import { Piece, type PieceCode } from "../board/Piece";
 import { characterFor } from "../characters";
-import { useT } from "../i18n";
+import { displayName, useT } from "../i18n";
 import type { Color, Player } from "../protocol/messages";
 import { Shape } from "./Shape";
 
@@ -16,7 +16,6 @@ interface PlayerBarProps {
 }
 
 const SHAPE_COLOR = { mark: "text-mark", act: "text-act", end: "text-end" } as const;
-const SERVER_ANONYMOUS = "Anonymous"; // The server's default name
 
 /**
  * One side of the board: who plays it, with what colour, and the material it is up.
@@ -25,7 +24,7 @@ const SERVER_ANONYMOUS = "Anonymous"; // The server's default name
 export function PlayerBar({ color, player, isYou, isTurn, extra, advantage }: PlayerBarProps) {
   const t = useT();
   const character = player?.ai && player.level ? characterFor(player.level) : null;
-  const name = character?.name ?? (player?.name === SERVER_ANONYMOUS ? t("player.anonymous") : player?.name);
+  const name = character?.name ?? (player ? displayName(player.name, t) : undefined);
 
   return (
     <div

@@ -8,6 +8,7 @@ import { toast } from "sonner";
 import { create } from "zustand";
 
 import { levelAfter } from "./characters";
+import { translate } from "./i18n";
 import { Connection, defaultServerUrl, type ConnectionStatus } from "./lib/connection";
 import { parseRoute, routeToPath, type Route } from "./lib/route";
 import { loadName, loadToken, saveName, saveToken } from "./lib/storage";
@@ -39,6 +40,7 @@ interface AppState {
 
   start: () => void;
   takeOver: () => void;
+  retry: () => void;
   setName: (name: string) => void;
   navigate: (route: Route) => void;
   createRoom: (color: Color | "random", engine?: EngineLevel) => void;
@@ -68,7 +70,7 @@ export const useStore = create<AppState>()((set, get) => {
       set({ queue: [message] });
       return true;
     }
-    toast.error("Not connected to the server");
+    toast.error(translate("connection.notConnected"));
     return false;
   };
 
@@ -158,7 +160,7 @@ export const useStore = create<AppState>()((set, get) => {
         if (pendingJoin?.as === "player" && message.message === GAME_ALREADY_STARTED) {
           set({ pendingJoin: { code: pendingJoin.code, as: "spectator" } });
           connection?.send({ type: "join_room", code: pendingJoin.code, as: "spectator" });
-          toast.info("This game has already started : you are watching it");
+          toast.info(translate("toast.watching"));
           return;
         }
 
@@ -169,7 +171,9 @@ export const useStore = create<AppState>()((set, get) => {
           }
         }
 
-        toast.error(message.message);
+        // Known server text is translated; any other shows as sent
+        const notFound = /^Room not found: (\w+)$/.exec(message.message);
+        toast.error(notFound ? translate("error.roomNotFound", { code: notFound[1]! }) : message.message);
         break;
       }
     }
@@ -231,6 +235,10 @@ export const useStore = create<AppState>()((set, get) => {
     takeOver: () => {
       set({ sessionTakenOver: false });
       connection?.start();
+    },
+
+    retry: () => {
+      connection?.retryNow();
     },
 
     setName: (name) => {

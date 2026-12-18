@@ -7,6 +7,7 @@ import { fr } from "./fr";
 export type Locale = "en" | "fr";
 export type { MessageKey };
 
+const SERVER_ANONYMOUS = "Anonymous"; // The server's default name
 const LOCALE_KEY = "bce.locale";
 const DICTIONARIES: Record<Locale, Record<MessageKey, string>> = { en, fr };
 
@@ -40,7 +41,8 @@ function readStored(): string | null {
 }
 
 function applyLang(locale: Locale): void {
-  if (typeof document !== "undefined") {
+  // A partial document (unit tests) has no root element
+  if (typeof document !== "undefined" && document.documentElement) {
     document.documentElement.lang = locale;
   }
 }
@@ -62,6 +64,20 @@ function setLocale(locale: Locale): void {
 
 export function useLocale(): [Locale, (locale: Locale) => void] {
   return [useLocaleStore((state) => state.locale), setLocale];
+}
+
+/**
+ * Copy in the current locale, for code outside React (store toasts).
+ */
+export function translate(key: MessageKey, vars?: Record<string, string | number>): string {
+  return t(useLocaleStore.getState().locale, key, vars);
+}
+
+/**
+ * A player's name for display: the server's default name is translated.
+ */
+export function displayName(name: string, tr: (key: MessageKey) => string): string {
+  return name === SERVER_ANONYMOUS ? tr("player.anonymous") : name;
 }
 
 export function useT(): (key: MessageKey, vars?: Record<string, string | number>) => string {

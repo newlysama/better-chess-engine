@@ -255,11 +255,16 @@ function CodeForm() {
   const code = normalizeRoomCode(input);
   const disabled = !code || pendingJoin !== null;
 
-  const submit = (event: FormEvent) => {
-    event.preventDefault();
+  // The sheet closes on join: an error toast can't show above a modal dialog (top layer)
+  const join = (event: { currentTarget: HTMLElement }, as: "player" | "spectator") => {
     if (code) {
-      joinRoom(code, "player");
+      event.currentTarget.closest("dialog")?.close();
+      joinRoom(code, as);
     }
+  };
+  const submit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    join(event, "player");
   };
 
   return (
@@ -288,7 +293,7 @@ function CodeForm() {
         <button
           type="button"
           disabled={disabled}
-          onClick={() => code && joinRoom(code, "spectator")}
+          onClick={(event) => join(event, "spectator")}
           className={clsx("h-[52px] font-bold ring-2 ring-ink ring-inset hover:bg-ink/5 disabled:opacity-40", FOCUS)}
         >
           {t("home.watch")}

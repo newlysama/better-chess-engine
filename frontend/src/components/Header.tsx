@@ -1,4 +1,4 @@
-import { useT } from "../i18n";
+import { displayName, useT } from "../i18n";
 import { useStore } from "../store";
 import { SettingsDialog } from "./SettingsDialog";
 
@@ -34,7 +34,7 @@ export function Header() {
           {t("app.name")}
         </button>
         <span className="ml-auto max-w-32 truncate text-[15px] md:max-w-60">
-          {name && name !== "Anonymous" ? name : t("player.anonymous")}
+          {name ? displayName(name, t) : t("player.anonymous")}
         </span>
         <SettingsDialog />
       </div>

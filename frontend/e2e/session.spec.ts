@@ -31,6 +31,27 @@ test.describe("Sessions and links", () => {
     await expect(carol.game.button("Resign")).toHaveCount(0);
   });
 
+  test("spectator view fits without scrolling", async ({ startGame, newPlayer }) => {
+    const { black, code } = await startGame();
+    await black.game.page.context().close();
+
+    for (const viewport of [
+      { width: 390, height: 844 },
+      { width: 1440, height: 900 },
+    ]) {
+      const carol = await newPlayer("carol", { viewport });
+      await carol.game.goto(code, true);
+      await carol.game.expectStatus("White to move");
+      await expect(carol.game.page.getByText("You are watching this game")).toBeVisible();
+      await expect(carol.game.page.getByText("disconnected")).toBeVisible();
+      const fits = await carol.game.page.evaluate(
+        // Runs in the browser : the e2e tsconfig has no DOM types
+        "document.scrollingElement.scrollHeight <= window.innerHeight + 1",
+      );
+      expect(fits, `spectator at ${viewport.width}×${viewport.height}`).toBe(true);
+    }
+  });
+
   test("hands the session over to another tab, and takes it back", async ({ startGame }) => {
     const { white } = await startGame();
     const first = white.game.page;

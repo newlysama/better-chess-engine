@@ -2,7 +2,7 @@ import clsx from "clsx";
 import { ArrowUpDown } from "lucide-react";
 import { useEffect, useState, type ButtonHTMLAttributes } from "react";
 
-import { useT } from "../i18n";
+import { displayName, useT } from "../i18n";
 import type { Color, RoomState } from "../protocol/messages";
 import { useStore } from "../store";
 
@@ -65,7 +65,7 @@ export function GameActions({ room, color, onFlip }: { room: RoomState; color: C
     return (
       <div className="flex flex-col gap-2.5 bg-end p-3 text-ground" role="group" aria-labelledby="draw-offer">
         <p id="draw-offer" className="text-[17px] font-bold">
-          {t("draw.offered", { name: opponent?.name ?? t("player.opponent") })}
+          {t("draw.offered", { name: opponent ? displayName(opponent.name, t) : t("player.opponent") })}
         </p>
         <div className="flex gap-2">
           <button

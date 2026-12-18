@@ -1,20 +1,24 @@
-import { LoaderCircle, MonitorSmartphone, WifiOff } from "lucide-react";
+import clsx from "clsx";
 import { useEffect, useState } from "react";
 
+import { useT } from "../i18n";
 import { useStore } from "../store";
-import { Button } from "./ui";
 
 // A short connection (cold load) doesn't flash the banner : taps are queued meanwhile
 const BANNER_DELAY_MS = 1500;
 
+const FOCUS = "focus-visible:outline-2 focus-visible:outline-offset-2";
+
 /**
- * Shown when the connection to the server has been down for a while, or when the session moved to another tab.
+ * Ink bar under the header, shown when the connection to the server has been down for a while.
  */
 export function ConnectionBanner() {
+  const t = useT();
   const status = useStore((state) => state.status);
   const welcomed = useStore((state) => state.welcomed);
   const sessionTakenOver = useStore((state) => state.sessionTakenOver);
-  const takeOver = useStore((state) => state.takeOver);
+  const inRoom = useStore((state) => state.room !== null);
+  const retry = useStore((state) => state.retry);
   const connected = status === "open" && welcomed;
   const [late, setLate] = useState(false);
 
@@ -29,39 +33,69 @@ export function ConnectionBanner() {
     };
   }, [connected]);
 
-  if (sessionTakenOver) {
-    return (
-      <Banner icon={<MonitorSmartphone className="h-4 w-4" />}>
-        This session is open in another tab or window.
-        <Button size="sm" variant="primary" onClick={takeOver}>
-          Use it here
-        </Button>
-      </Banner>
-    );
-  }
-
-  if (connected || !late) {
+  // The taken over screen says it already
+  if (connected || !late || sessionTakenOver) {
     return null;
   }
 
+  const connecting = status === "connecting";
+
   return (
-    <Banner
-      icon={
-        status === "connecting" ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <WifiOff className="h-4 w-4" />
-      }
-    >
-      {status === "connecting" ? "Connecting to the server…" : "Connection lost, reconnecting…"}
-    </Banner>
+    <div role="status" className="bg-ink text-ground">
+      <div className="mx-auto flex w-full max-w-7xl flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3 md:px-10">
+        <p className="flex min-w-0 flex-1 items-center gap-2.5 text-base">
+          <span
+            aria-hidden="true"
+            className={clsx("size-3 shrink-0 bg-mark", connecting && "motion-safe:animate-[spin_2.4s_linear_infinite]")}
+          />
+          {t(connecting ? "connection.connecting" : "connection.lost")}
+        </p>
+        {!connecting && (
+          <button
+            type="button"
+            onClick={retry}
+            className={clsx(
+              "h-10 px-3 text-[15px] font-medium ring-2 ring-ground ring-inset hover:bg-ground/10",
+              FOCUS,
+              "focus-visible:outline-ground",
+            )}
+          >
+            {t("connection.retry")}
+          </button>
+        )}
+        {inRoom && <p className="basis-full text-[13px] leading-5 lg:text-[15px]">{t("connection.kept")}</p>}
+      </div>
+    </div>
   );
 }
 
-function Banner({ icon, children }: { icon: React.ReactNode; children: React.ReactNode }) {
+/**
+ * Replaces the page when the session was resumed in another tab: this one is stopped until "Use it here".
+ */
+export function SessionTakenOver() {
+  const t = useT();
+  const takeOver = useStore((state) => state.takeOver);
+
   return (
-    <div className="mx-auto mb-4 w-full max-w-6xl px-4 sm:px-6">
-      <div className="flex flex-wrap items-center justify-center gap-3 rounded-xl bg-amber-400/10 px-4 py-2.5 text-sm text-amber-200 ring-1 ring-amber-400/20">
-        {icon}
-        {children}
-      </div>
+    <div className="flex flex-1 flex-col justify-center gap-5 py-8 lg:max-w-md lg:self-center">
+      <span aria-hidden="true" className="flex gap-2">
+        <span className="size-6 bg-act" />
+        <span className="size-6 rounded-full bg-end" />
+      </span>
+      <p className="text-[22px] leading-7 font-bold text-balance lg:text-[28px] lg:leading-9">
+        {t("connection.takenOver")}
+      </p>
+      <button
+        type="button"
+        onClick={takeOver}
+        className={clsx(
+          "h-[52px] bg-act text-base font-bold text-white hover:bg-[#c2221b]",
+          FOCUS,
+          "focus-visible:outline-ink",
+        )}
+      >
+        {t("connection.useHere")}
+      </button>
     </div>
   );
 }

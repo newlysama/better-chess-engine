@@ -202,6 +202,7 @@ function Game({ room, role }: { room: RoomState; role: Role }) {
           <EndResult result={result} role={role} reaction={reactionText} />
         ) : (
           <>
+            {role === "spectator" && <p className="text-lg font-bold lg:text-2xl">{t("game.watching")}</p>}
             {bar(top)}
             {reactionText && (
               <p aria-live="polite" className="min-h-10 text-[15px] leading-5 lg:min-h-0 lg:text-[17px] lg:leading-6">
