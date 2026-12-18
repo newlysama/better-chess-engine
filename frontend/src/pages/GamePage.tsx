@@ -1,27 +1,30 @@
 import { Chess } from "chess.js";
-import { ArrowLeftRight, Eye, LoaderCircle, LogOut } from "lucide-react";
+import clsx from "clsx";
+import { Eye, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { Board } from "../board/Board";
-import { GameActions } from "../components/GameActions";
+import { characterFor, reactionKey, type ReactionEvent } from "../characters";
+import { EndActions, EndResult } from "../components/EndScreen";
+import { FlipButton, GameActions, RowButton } from "../components/GameActions";
 import { InvitePanel } from "../components/InvitePanel";
 import { MoveList } from "../components/MoveList";
 import { PlayerBar } from "../components/PlayerBar";
-import { ResultCard } from "../components/ResultCard";
-import { Button, Card } from "../components/ui";
-import { computeMaterial, findKing, replayGame, splitUci } from "../lib/game";
+import { useT, type MessageKey } from "../i18n";
+import { computeMaterial, findKing, replayGame, splitUci, type PlayedMove } from "../lib/game";
 import type { Color, Role, RoomState } from "../protocol/messages";
 import { useStore } from "../store";
 
 export function GamePage({ code }: { code: string }) {
+  const t = useT();
   const room = useStore((state) => state.room);
   const role = useStore((state) => state.role);
 
   if (!room || !role || room.code !== code) {
     return (
-      <div className="flex flex-1 flex-col items-center justify-center gap-3 text-stone-400">
-        <LoaderCircle className="h-6 w-6 animate-spin" />
-        Joining the game <span className="font-mono text-amber-300">{code}</span>…
+      <div className="flex flex-1 items-center justify-center gap-3 text-[17px]">
+        <span aria-hidden="true" className="size-4 bg-end motion-safe:animate-[spin_2.4s_linear_infinite]" />
+        {t("status.joining", { code })}
       </div>
     );
   }
@@ -29,7 +32,14 @@ export function GamePage({ code }: { code: string }) {
   return <Game room={room} role={role} />;
 }
 
+/**
+ * Game and end screen share one layout, so the page never scrolls:
+ * - phone: top (opponent or result) / board / your bar / status / moves (fills the rest, scrolls) / actions;
+ * - desktop (lg): board on the left, a panel on the right, as tall as the board.
+ * The board is a square sized from the room left (container query units), never from the page.
+ */
 function Game({ room, role }: { room: RoomState; role: Role }) {
+  const t = useT();
   const play = useStore((state) => state.play);
   const leaveRoom = useStore((state) => state.leaveRoom);
   const errorCount = useStore((state) => state.errorCount);
@@ -114,6 +124,35 @@ function Game({ room, role }: { room: RoomState; role: Role }) {
   const bottom = orientation;
   const top: Color = orientation === "white" ? "black" : "white";
 
+  // The engine, if it holds a seat: its character speaks
+  const engineColor: Color | null = room.players.white?.ai ? "white" : room.players.black?.ai ? "black" : null;
+  const engineLevel = engineColor ? room.players[engineColor]?.level : undefined;
+  const engine =
+    engineColor && engineLevel
+      ? { color: engineColor, level: engineLevel, character: characterFor(engineLevel) }
+      : null;
+  const reactionLine = engine ? reaction(room, played, engine.color) : null;
+  const reactionText =
+    engine && reactionLine
+      ? t("game.reaction", {
+          character: engine.character.name,
+          line: t(reactionKey(reactionLine.event, engine.character.id, reactionLine.seed)),
+        })
+      : null;
+
+  const status = statusKey(room, myColor, pending !== null);
+  const statusText = t(status);
+
+  // Tab title follows the status
+  useEffect(() => {
+    document.title = t("game.title", { status: statusText });
+    return () => {
+      document.title = t("app.name");
+    };
+  }, [t, statusText]);
+
+  const result = room.phase === "finished" ? room.result : null;
+
   const bar = (color: Color) => (
     <PlayerBar
       color={color}
@@ -125,98 +164,164 @@ function Game({ room, role }: { room: RoomState; role: Role }) {
     />
   );
 
+  let actions;
+  if (result) {
+    actions = <EndActions room={room} role={role} engine={engine} />;
+  } else if (room.phase === "playing" && myColor !== null) {
+    actions = <GameActions room={room} color={myColor} onFlip={() => setFlipped(!flipped)} />;
+  } else {
+    actions = (
+      <div className="flex gap-2 lg:gap-3">
+        <RowButton className="flex-1" title={t("game.leaveTitle")} onClick={leaveRoom}>
+          {t("game.leave")}
+        </RowButton>
+        <FlipButton onFlip={() => setFlipped(!flipped)} />
+      </div>
+    );
+  }
+
   return (
-    <div className="grid flex-1 items-start gap-5 lg:grid-cols-[minmax(0,1fr)_22rem]">
-      <div className="mx-auto flex w-full max-w-[min(100%,calc(100dvh-15rem))] flex-col gap-2 lg:max-w-[min(100%,calc(100dvh-16rem))]">
-        {bar(top)}
-        <Board
-          fen={fen}
-          orientation={orientation}
-          interactive={movable}
-          legalMoves={room.legalMoves}
-          lastMove={lastMove}
-          check={checkSquare}
-          onMove={onMove}
-        />
-        {bar(bottom)}
+    <div
+      className={clsx(
+        // The root is the size container of the desktop layout; padding bleeds the end field to the edges
+        "-mx-4 flex min-h-0 flex-1 flex-col gap-2 px-4 pb-3 [container-type:size] md:-mx-10 md:px-10",
+        "lg:grid lg:grid-cols-[auto_minmax(0,1fr)] lg:grid-rows-[auto_auto_minmax(0,1fr)_auto_auto] lg:gap-x-12 lg:gap-y-5 lg:py-10",
+        // The end field bleeds to both screen edges (shadow), clipped to its own height
+        result
+          ? "bg-end pt-4 text-ground shadow-[0_0_0_100vmax_var(--color-end)] [clip-path:inset(0_-100vmax)] [--below:5rem]"
+          : "pt-1 [--below:9rem]",
+      )}
+    >
+      <div className="flex flex-col gap-2 lg:col-start-2 lg:row-start-1 lg:gap-4">
+        {result ? (
+          <EndResult result={result} role={role} reaction={reactionText} />
+        ) : (
+          <>
+            {bar(top)}
+            {reactionText && (
+              <p aria-live="polite" className="min-h-10 text-[15px] leading-5 lg:min-h-0 lg:text-[17px] lg:leading-6">
+                {reactionText}
+              </p>
+            )}
+          </>
+        )}
       </div>
 
-      <Card className="flex flex-col gap-4 p-4 lg:sticky lg:top-4 lg:max-h-[calc(100dvh-7rem)]">
-        <div className="flex items-center justify-between gap-2">
-          <div>
-            <div className="text-xs tracking-wide text-stone-500 uppercase">Game</div>
-            <div className="font-mono text-lg font-semibold text-amber-300" data-testid="room-code">
-              {room.code}
-            </div>
-          </div>
-          <div className="flex items-center gap-1">
-            <span className="mr-2 flex items-center gap-1 text-sm text-stone-400" title="Spectators">
-              <Eye className="h-4 w-4" />
-              {room.spectators}
-            </span>
-            <Button
-              variant="ghost"
-              size="sm"
-              aria-label="Flip the board"
-              title="Flip the board"
-              onClick={() => setFlipped(!flipped)}
-            >
-              <ArrowLeftRight className="h-4 w-4" />
-            </Button>
-            {room.phase !== "playing" || role === "spectator" ? (
-              <Button variant="ghost" size="sm" onClick={leaveRoom} title="Leave the game">
-                <LogOut className="h-4 w-4" />
-                Leave
-              </Button>
-            ) : null}
-          </div>
+      {/* Phone: the board's own size container (what is left once the top and the actions are placed) */}
+      <div className="flex min-h-0 flex-1 flex-col gap-2 max-lg:[container-type:size] lg:contents">
+        <div
+          className={clsx(
+            "w-[min(100cqw,100cqh-var(--below))] shrink-0 self-center",
+            "lg:col-start-1 lg:row-span-5 lg:row-start-1 lg:w-[min(744px,100cqh,100cqw-21rem)] lg:self-start",
+            result && "ring-2 ring-ground",
+          )}
+        >
+          <Board
+            fen={fen}
+            orientation={orientation}
+            interactive={movable}
+            legalMoves={room.legalMoves}
+            lastMove={lastMove}
+            check={checkSquare}
+            onMove={onMove}
+          />
         </div>
 
-        <StatusLine room={room} myColor={myColor} pending={pending !== null} live={live} />
+        {!result && <div className="lg:col-start-2 lg:row-start-4">{bar(bottom)}</div>}
 
-        {room.phase === "waiting" && myColor !== null && <InvitePanel code={room.code} />}
-        {room.result && <ResultCard result={room.result} role={role} />}
+        <div className="flex min-h-6 flex-wrap items-center gap-x-3 gap-y-1 text-[15px] lg:col-start-2 lg:row-start-2 lg:text-base">
+          <span data-testid="status" className={clsx("font-medium", result && "sr-only")}>
+            {statusText}
+          </span>
+          {!live && (
+            <button
+              type="button"
+              title={t("game.backToLive")}
+              onClick={() => select(played.length)}
+              className="flex items-center gap-1 bg-mark px-2 text-[13px] text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-current"
+            >
+              {t("status.browsing")}
+              <X aria-hidden="true" className="size-3.5" />
+            </button>
+          )}
+          <span className="ml-auto flex items-center gap-3 text-[13px] lg:text-[15px]">
+            <span className="flex items-center gap-1" title={t("game.spectators")}>
+              <Eye aria-hidden="true" className="size-4" />
+              {room.spectators}
+            </span>
+            <span className="flex gap-1">
+              <span>{t("game.code")}</span>
+              <span data-testid="room-code" className="font-bold tracking-[0.12em] tabular-nums">
+                {room.code}
+              </span>
+            </span>
+          </span>
+        </div>
 
-        {room.phase !== "waiting" && <MoveList moves={played} startFen={room.startFen} ply={ply} onSelect={select} />}
+        <div className="flex min-h-10 flex-1 flex-col gap-2 lg:col-start-2 lg:row-start-3 lg:min-h-0">
+          {room.phase === "waiting" && myColor !== null ? (
+            <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+              <InvitePanel code={room.code} />
+            </div>
+          ) : (
+            <>
+              <MoveList moves={played} startFen={room.startFen} ply={ply} onSelect={select} className="flex-1" />
+              <p className="hidden text-sm lg:block">{t("game.reviewHint")}</p>
+            </>
+          )}
+        </div>
+      </div>
 
-        {room.phase === "playing" && myColor !== null && <GameActions room={room} color={myColor} />}
-      </Card>
+      <div className="lg:col-start-2 lg:row-start-5">{actions}</div>
     </div>
   );
 }
 
-function StatusLine({
-  room,
-  myColor,
-  pending,
-  live,
-}: {
-  room: RoomState;
-  myColor: Color | null;
-  pending: boolean;
-  live: boolean;
-}) {
-  let text: string;
+function statusKey(room: RoomState, myColor: Color | null, pending: boolean): MessageKey {
   if (room.phase === "waiting") {
-    text = myColor ? "Waiting for your opponent" : "Waiting for the players";
-  } else if (room.phase === "finished") {
-    text = "Game over";
-  } else if (pending) {
-    text = "Sending your move…";
-  } else if (room.players[room.sideToMove]?.ai) {
-    text = "The engine is thinking…";
-  } else if (myColor) {
-    text = room.sideToMove === myColor ? "Your turn" : "Your opponent's turn";
-  } else {
-    text = `${room.sideToMove === "white" ? "White" : "Black"} to move`;
+    return myColor ? "status.waitingOpponent" : "status.waitingPlayers";
   }
+  if (room.phase === "finished") {
+    return "status.gameOver";
+  }
+  if (pending) {
+    return "status.sending";
+  }
+  if (room.players[room.sideToMove]?.ai) {
+    return "status.engineThinking";
+  }
+  if (myColor) {
+    return room.sideToMove === myColor ? "status.yourTurn" : "status.opponentTurn";
+  }
+  return room.sideToMove === "white" ? "status.whiteToMove" : "status.blackToMove";
+}
 
-  return (
-    <div className="flex items-center justify-between rounded-lg bg-stone-950/40 px-3 py-2 text-sm">
-      <span className="font-medium" data-testid="status">
-        {text}
-      </span>
-      {!live && <span className="text-xs text-amber-300">Browsing history</span>}
-    </div>
-  );
+/**
+ * What the engine's character says now: the result at the end; else its latest check or capture; else hello.
+ * Derived from the game alone, so a reload says the same line.
+ */
+function reaction(
+  room: RoomState,
+  played: readonly PlayedMove[],
+  engineColor: Color,
+): { event: ReactionEvent; seed: number } {
+  if (room.result) {
+    const { winner } = room.result;
+    return {
+      event: winner === null ? "draw" : winner === engineColor ? "engineWins" : "playerWins",
+      seed: played.length,
+    };
+  }
+  const whiteStarts = room.startFen.split(" ")[1] !== "b";
+  for (let index = played.length - 1; index >= 0; index--) {
+    const mover: Color = (index % 2 === 0) === whiteStarts ? "white" : "black";
+    const san = played[index]!.san;
+    if (mover === engineColor && /[+#]/.test(san)) {
+      return { event: "check", seed: index };
+    }
+    if (mover === engineColor && san.includes("x")) {
+      return { event: "capture", seed: index };
+    }
+  }
+  return { event: "start", seed: 0 };
 }

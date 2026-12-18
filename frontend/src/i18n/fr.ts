@@ -30,6 +30,8 @@ export const fr: Record<MessageKey, string> = {
   "game.nextMove": "Coup suivant",
   "game.lastMove": "Dernier coup",
   "game.reviewHint": "← → pour revoir les coups",
+  "game.backToLive": "Revenir à la position actuelle",
+  "game.reaction": "{character} : « {line} »",
 
   "draw.offer": "Proposer la nulle",
   "draw.youOffered": "Nulle proposée",
@@ -39,6 +41,7 @@ export const fr: Record<MessageKey, string> = {
   "draw.claim": "Réclamer la nulle",
   "resign.resign": "Abandonner",
   "resign.confirm": "Confirmer",
+  "resign.cancel": "Continuer",
 
   "player.waiting": "En attente d'un joueur…",
   "player.you": "toi",

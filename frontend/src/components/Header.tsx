@@ -21,7 +21,9 @@ export function Header() {
 
   return (
     <header className="md:border-b-2 md:border-ink">
-      <div className="mx-auto flex w-full max-w-6xl items-center gap-4 px-4 pt-5 pb-3 md:h-18 md:px-10 md:py-0">
+      <div
+        className={`mx-auto flex w-full ${route.page === "game" ? "max-w-7xl" : "max-w-6xl"} items-center gap-4 px-4 pt-5 pb-3 md:h-18 md:px-10 md:py-0`}
+      >
         <button
           type="button"
           onClick={goHome}
@@ -31,7 +33,9 @@ export function Header() {
           <span aria-hidden="true" className="size-4 rounded-full bg-end" />
           {t("app.name")}
         </button>
-        <span className="ml-auto max-w-32 truncate text-[15px] md:max-w-60">{name || t("player.anonymous")}</span>
+        <span className="ml-auto max-w-32 truncate text-[15px] md:max-w-60">
+          {name && name !== "Anonymous" ? name : t("player.anonymous")}
+        </span>
         <SettingsDialog />
       </div>
     </header>

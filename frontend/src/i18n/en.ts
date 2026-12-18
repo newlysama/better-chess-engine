@@ -31,6 +31,8 @@ export const en = {
   "game.nextMove": "Next move",
   "game.lastMove": "Last move",
   "game.reviewHint": "← → to review moves",
+  "game.backToLive": "Back to the current position",
+  "game.reaction": "{character}: “{line}”",
 
   // Draw offers and resignation
   "draw.offer": "Offer a draw",
@@ -41,6 +43,7 @@ export const en = {
   "draw.claim": "Claim a draw",
   "resign.resign": "Resign",
   "resign.confirm": "Confirm",
+  "resign.cancel": "Keep playing",
 
   // Player bars
   "player.waiting": "Waiting for a player…",

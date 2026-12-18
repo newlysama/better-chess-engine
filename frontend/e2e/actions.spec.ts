@@ -47,4 +47,17 @@ test.describe("Game actions", () => {
     // The opponent is still in the room
     await expect(black.game.resultHeadline).toHaveText("You won!");
   });
+
+  test("rematch after a friend game shows a new invitation", async ({ startGame }) => {
+    const { white, code } = await startGame();
+
+    await white.game.button("Resign").click();
+    await white.game.button("Confirm").click();
+    await expect(white.game.resultHeadline).toHaveText("You lost");
+
+    await white.game.page.getByRole("button", { name: /^Rematch/ }).click();
+    await white.game.expectStatus("Waiting for your opponent");
+    await expect(white.game.roomCode).toBeVisible();
+    await expect(white.game.roomCode).not.toHaveText(code);
+  });
 });

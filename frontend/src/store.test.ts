@@ -112,3 +112,80 @@ describe("store send queue", () => {
     expect(store.getState().queue).toHaveLength(0);
   });
 });
+
+// A finished game: I play `role`, the other seat holds `opponent`
+function finishGame(
+  role: "white" | "black",
+  opponent: { name: string; ai?: boolean; level?: "easy" | "medium" | "hard" },
+) {
+  const me = { name: "alice", connected: true };
+  const other = { connected: true, ...opponent };
+  fake.handlers?.onMessage({ type: "room_joined", code: "OLD123", role });
+  fake.handlers?.onMessage({
+    type: "state",
+    room: {
+      code: "OLD123",
+      phase: "finished",
+      startFen: "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+      fen: "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+      moves: [],
+      sideToMove: "white",
+      check: false,
+      legalMoves: [],
+      players: role === "white" ? { white: me, black: other } : { white: other, black: me },
+      spectators: 0,
+      drawOffer: null,
+      canClaimDraw: false,
+      result: { winner: role === "white" ? "black" : "white", reason: "resignation" },
+    },
+  });
+}
+
+const lastCreate = () =>
+  roomActions()
+    .filter((m) => m.type === "create_room")
+    .at(-1);
+
+describe("store rematch", () => {
+  it("swaps colours against the engine, same level", async () => {
+    const store = await loadStore();
+    connect();
+    store.getState().createRoom("random", "easy");
+    expect(store.getState().lastSetup).toEqual({ color: "random", engine: "easy" });
+    finishGame("white", { name: "Engine (Easy)", ai: true, level: "easy" });
+
+    store.getState().rematch();
+    expect(lastCreate()).toEqual({ type: "create_room", color: "black", opponent: "ai", level: "easy" });
+  });
+
+  it("levels up against the engine", async () => {
+    const store = await loadStore();
+    connect();
+    finishGame("white", { name: "Engine (Easy)", ai: true, level: "easy" });
+
+    store.getState().rematch({ levelUp: true });
+    expect(lastCreate()).toEqual({ type: "create_room", color: "black", opponent: "ai", level: "medium" });
+  });
+
+  it("swaps colours against a friend", async () => {
+    const store = await loadStore();
+    connect();
+    finishGame("white", { name: "bob" });
+
+    store.getState().rematch();
+    expect(lastCreate()).toEqual({ type: "create_room", color: "black", opponent: "human" });
+  });
+
+  it("keeps a rematch error on the end screen instead of a toast", async () => {
+    const store = await loadStore();
+    connect();
+    finishGame("black", { name: "Engine (Hard)", ai: true, level: "hard" });
+
+    store.getState().rematch();
+    expect(lastCreate()).toEqual({ type: "create_room", color: "white", opponent: "ai", level: "hard" });
+    fake.handlers?.onMessage({ type: "error", message: "The server is busy" });
+    expect(store.getState().rematchError).toBe("The server is busy");
+    expect(store.getState().room?.code).toBe("OLD123");
+    expect(toastError).not.toHaveBeenCalled();
+  });
+});

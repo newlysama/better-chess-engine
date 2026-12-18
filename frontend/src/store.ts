@@ -7,6 +7,7 @@
 import { toast } from "sonner";
 import { create } from "zustand";
 
+import { levelAfter } from "./characters";
 import { Connection, defaultServerUrl, type ConnectionStatus } from "./lib/connection";
 import { parseRoute, routeToPath, type Route } from "./lib/route";
 import { loadName, loadToken, saveName, saveToken } from "./lib/storage";
@@ -32,12 +33,16 @@ interface AppState {
   pendingJoin: { code: string; as: "player" | "spectator" } | null; // join_room sent or queued, not answered yet
   queue: ClientMessage[]; // Room action tapped before the session was open : sent after welcome (at most 1)
   errorCount: number; // Number of errors received : a pending move is cancelled by an error
+  lastSetup: { color: Color | "random"; engine?: EngineLevel } | null; // Last room created
+  rematching: boolean; // A rematch create_room waits for its answer
+  rematchError: string | null; // Server text of a failed rematch : the end screen shows it
 
   start: () => void;
   takeOver: () => void;
   setName: (name: string) => void;
   navigate: (route: Route) => void;
   createRoom: (color: Color | "random", engine?: EngineLevel) => void;
+  rematch: (opts?: { levelUp?: boolean }) => void;
   joinRoom: (code: string, as: "player" | "spectator") => void;
   leaveRoom: () => void;
   play: (uci: string) => void;
@@ -115,7 +120,7 @@ export const useStore = create<AppState>()((set, get) => {
       }
 
       case "room_joined":
-        set({ role: message.role, pendingJoin: null });
+        set({ role: message.role, pendingJoin: null, rematching: false, rematchError: null });
         // The room's state comes right after
         setRoute({ page: "game", code: message.code, watch: message.role === "spectator" }, true);
         break;
@@ -140,6 +145,12 @@ export const useStore = create<AppState>()((set, get) => {
         if (message.message === SESSION_TAKEN_OVER) {
           set({ sessionTakenOver: true, welcomed: false });
           connection?.stop();
+          return;
+        }
+
+        // A failed rematch (engine capacity...) : the end screen shows it, the player stays there
+        if (get().rematching) {
+          set({ rematching: false, rematchError: message.message });
           return;
         }
 
@@ -173,7 +184,7 @@ export const useStore = create<AppState>()((set, get) => {
       },
       onMessage,
       onStatus: (status) => {
-        set(status === "open" ? { status } : { status, welcomed: false, pendingJoin: null });
+        set(status === "open" ? { status } : { status, welcomed: false, pendingJoin: null, rematching: false });
       },
     });
     connection.start();
@@ -190,6 +201,9 @@ export const useStore = create<AppState>()((set, get) => {
     pendingJoin: null,
     queue: [],
     errorCount: 0,
+    lastSetup: null,
+    rematching: false,
+    rematchError: null,
 
     start: () => {
       if (connection) {
@@ -237,11 +251,29 @@ export const useStore = create<AppState>()((set, get) => {
     },
 
     createRoom: (color, engine) => {
+      set({ lastSetup: engine ? { color, engine } : { color } });
       send(
         engine
           ? { type: "create_room", color, opponent: "ai", level: engine }
           : { type: "create_room", color, opponent: "human" },
       );
+    },
+
+    rematch: ({ levelUp = false } = {}) => {
+      const { room, role, lastSetup } = get();
+      if (!room || role === null || role === "spectator") {
+        return;
+      }
+      // Swap the colour actually played; the opponent's seat tells engine or friend
+      const color: Color = role === "white" ? "black" : "white";
+      const opponent = room.players[color];
+      set({ rematching: true, rematchError: null });
+      if (opponent?.ai) {
+        const level = opponent.level ?? lastSetup?.engine ?? "medium";
+        get().createRoom(color, levelUp ? (levelAfter(level) ?? level) : level);
+      } else {
+        get().createRoom(color);
+      }
     },
 
     joinRoom: (code, as) => {
