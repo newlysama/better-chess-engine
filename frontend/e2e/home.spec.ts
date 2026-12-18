@@ -1,4 +1,5 @@
 import { expect, test } from "./fixtures";
+import { GamePage } from "./pages/GamePage";
 
 test.describe("Home page", () => {
   test("connects to the server and remembers the name", async ({ newPlayer }) => {
@@ -33,6 +34,21 @@ test.describe("Home page", () => {
     await home.join("ZZZZZZ");
     await expect(home.page.getByText("Room not found: ZZZZZZ")).toBeVisible();
     await expect(home.page).toHaveURL(/\/$/);
+  });
+
+  test("a tap before the socket opens still starts the game", async ({ page }) => {
+    // Hold the WebSocket for 1 s before it reaches the server
+    await page.routeWebSocket(/\/ws$/, async (ws) => {
+      await new Promise((resolve) => setTimeout(resolve, 1000));
+      ws.connectToServer();
+    });
+    const game = new GamePage(page);
+
+    await page.goto("/");
+    // Short timeout : the button must take the tap while the socket is still held
+    await page.getByRole("button", { name: "Play the engine" }).click({ timeout: 500 });
+    await expect(page.getByText("Not connected to the server")).toHaveCount(0);
+    await expect(game.status).toHaveText(/^(Your turn|The engine is thinking…)$/);
   });
 
   test("sends unknown paths and invalid game links home", async ({ page }) => {

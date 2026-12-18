@@ -114,14 +114,13 @@ function NameCard() {
 
 function CreateCard() {
   const createRoom = useStore((state) => state.createRoom);
-  const welcomed = useStore((state) => state.welcomed);
   const [color, setColor] = useState<Color | "random">("random");
 
   return (
     <Card className="p-5">
       <CardTitle icon={<Swords className="h-5 w-5" />} title="New game" subtitle="Get an invitation code to share." />
       <ChoiceGroup label="Your color" value={color} onChange={setColor} choices={COLOR_CHOICES} swatches />
-      <Button variant="primary" size="lg" className="w-full" disabled={!welcomed} onClick={() => createRoom(color)}>
+      <Button variant="primary" size="lg" className="w-full" onClick={() => createRoom(color)}>
         Create a game
       </Button>
     </Card>
@@ -188,7 +187,6 @@ function ColorSwatch({ color }: { color: Color | "random" }) {
 
 function JoinCard() {
   const joinRoom = useStore((state) => state.joinRoom);
-  const welcomed = useStore((state) => state.welcomed);
   const pendingJoin = useStore((state) => state.pendingJoin);
   const [input, setInput] = useState("");
 
@@ -216,14 +214,11 @@ function JoinCard() {
           className="h-12 text-center font-mono text-xl tracking-[0.4em] uppercase"
         />
         <div className="grid grid-cols-2 gap-2">
-          <Button type="submit" variant="primary" disabled={!code || !welcomed || pendingJoin !== null}>
+          <Button type="submit" variant="primary" disabled={!code || pendingJoin !== null}>
             <Play className="h-4 w-4" />
             Play
           </Button>
-          <Button
-            disabled={!code || !welcomed || pendingJoin !== null}
-            onClick={() => code && joinRoom(code, "spectator")}
-          >
+          <Button disabled={!code || pendingJoin !== null} onClick={() => code && joinRoom(code, "spectator")}>
             <Eye className="h-4 w-4" />
             Watch
           </Button>
@@ -235,7 +230,6 @@ function JoinCard() {
 
 function AiCard() {
   const createRoom = useStore((state) => state.createRoom);
-  const welcomed = useStore((state) => state.welcomed);
   const [color, setColor] = useState<Color | "random">("white");
   const [level, setLevel] = useState<EngineLevel>("medium");
 
@@ -250,7 +244,7 @@ function AiCard() {
         choices={COLOR_CHOICES}
         swatches
       />
-      <Button size="lg" className="w-full" disabled={!welcomed} onClick={() => createRoom(color, level)}>
+      <Button size="lg" className="w-full" onClick={() => createRoom(color, level)}>
         Play the engine
       </Button>
     </Card>

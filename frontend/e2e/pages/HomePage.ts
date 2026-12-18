@@ -24,8 +24,8 @@ export class HomePage {
 
   async goto() {
     await this.page.goto("/");
-    // Connected once the "Create a game" button is enabled
-    await expect(this.createGame).toBeEnabled();
+    // The page is ready once its CTAs show : a tap before the socket opens is queued
+    await expect(this.page.getByRole("button", { name: "Play the engine" })).toBeVisible();
   }
 
   async setName(name: string) {

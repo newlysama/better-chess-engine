@@ -29,7 +29,8 @@ interface AppState {
   route: Route;
   role: Role | null;
   room: RoomState | null;
-  pendingJoin: { code: string; as: "player" | "spectator" } | null; // join_room sent, not answered yet
+  pendingJoin: { code: string; as: "player" | "spectator" } | null; // join_room sent or queued, not answered yet
+  queue: ClientMessage[]; // Room action tapped before the session was open : sent after welcome (at most 1)
   errorCount: number; // Number of errors received : a pending move is cancelled by an error
 
   start: () => void;
@@ -51,14 +52,19 @@ let connection: Connection | null = null;
 
 export const useStore = create<AppState>()((set, get) => {
   /**
-   * Send a message, warning the user if the connection is down.
+   * Send a message. While the session isn't open, a room action waits in the queue
+   * (a newer one replaces it); any other message needs a live room, so the user is warned.
    */
   const send = (message: ClientMessage): boolean => {
-    if (!get().welcomed || !connection?.send(message)) {
-      toast.error("Not connected to the server");
-      return false;
+    if (get().welcomed && connection?.send(message)) {
+      return true;
     }
-    return true;
+    if (message.type === "create_room" || message.type === "join_room") {
+      set({ queue: [message] });
+      return true;
+    }
+    toast.error("Not connected to the server");
+    return false;
   };
 
   /**
@@ -86,17 +92,27 @@ export const useStore = create<AppState>()((set, get) => {
     }
     const as = route.watch ? "spectator" : "player";
     set({ pendingJoin: { code: route.code, as } });
-    connection?.send({ type: "join_room", code: route.code, as });
+    send({ type: "join_room", code: route.code, as });
   };
 
   const onMessage = (message: ServerMessage): void => {
     switch (message.type) {
-      case "welcome":
+      case "welcome": {
         saveToken(message.token);
         set({ welcomed: true, name: message.name });
+        // Flush the queued room action first : a queued join marks pendingJoin, so joinRouteRoom won't send it again
+        const { queue } = get();
+        set({ queue: [] });
+        for (const queued of queue) {
+          if (queued.type === "join_room") {
+            set({ pendingJoin: { code: queued.code, as: queued.as } });
+          }
+          send(queued);
+        }
         // If the session was in a room, room_joined follows : joining the same room again is harmless
         joinRouteRoom();
         break;
+      }
 
       case "room_joined":
         set({ role: message.role, pendingJoin: null });
@@ -172,6 +188,7 @@ export const useStore = create<AppState>()((set, get) => {
     role: null,
     room: null,
     pendingJoin: null,
+    queue: [],
     errorCount: 0,
 
     start: () => {
