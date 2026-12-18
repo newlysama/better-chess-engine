@@ -10,9 +10,11 @@
 #include "engine/search/search.h"
 
 #include <algorithm>
+#include <cmath>
 #include <utility>
 
 #include "engine/search/evaluation.h"
+#include "engine/search/see.h"
 
 namespace engine::search
 {
@@ -25,8 +27,34 @@ namespace engine::search
         constexpr int TT_MOVE_SCORE = 1'000'000;
         constexpr int CAPTURE_SCORE = 100'000; // + MVV-LVA
         constexpr int PROMOTION_SCORE = 90'000;
-        constexpr int KILLER_SCORE = 80'000; // First killer, the second one gets one less
-        constexpr int HISTORY_MAX = 50'000;  // History scores stay below the killers
+        constexpr int KILLER_SCORE = 80'000;        // First killer, the second one gets one less
+        constexpr int HISTORY_MAX = 50'000;         // History scores stay below the killers
+        constexpr int BAD_CAPTURE_SCORE = -100'000; // + MVV-LVA : captures losing material, after the quiet moves
+
+        // Delta pruning : a capture that can't bring the score back near alpha, even with this margin, is skipped
+        constexpr int DELTA_MARGIN = 200;
+
+        // Null move pruning : minimum depth, and depth reduction (R = base + depth / divisor)
+        constexpr int NULL_MOVE_MIN_DEPTH = 3;
+        constexpr int NULL_MOVE_BASE_REDUCTION = 3;
+        constexpr int NULL_MOVE_DEPTH_DIVISOR = 4;
+
+        // Aspiration windows : first depth using them, and initial half-width
+        constexpr int ASPIRATION_MIN_DEPTH = 5;
+        constexpr int ASPIRATION_WINDOW = 25;
+
+        // Reverse futility pruning : maximum depth, and margin per ply of depth
+        constexpr int RFP_MAX_DEPTH = 6;
+        constexpr int RFP_MARGIN = 80;
+
+        // Futility pruning : maximum depth, and margin (base + per ply of depth)
+        constexpr int FUTILITY_MAX_DEPTH = 3;
+        constexpr int FUTILITY_BASE_MARGIN = 80;
+        constexpr int FUTILITY_MARGIN = 100;
+
+        // Late move reductions : minimum depth, and moves searched at full depth first
+        constexpr int LMR_MIN_DEPTH = 3;
+        constexpr std::size_t LMR_FULL_DEPTH_MOVES = 3;
 
         // How often the limits are checked, in nodes (power of 2 minus 1)
         constexpr uint64_t CHECK_INTERVAL = 2047;
@@ -37,6 +65,42 @@ namespace engine::search
         inline bool isCapture(const Move& move) noexcept
         {
             return move.getMoveType() == MoveType::CAPTURE || move.getMoveType() == MoveType::EN_PASSANT;
+        }
+
+        /**
+         * @brief Whether a side has pieces other than pawns and its king. Without them, zugzwang is common :
+         * passing could be better than any move, and the null move would wrongly cut.
+         */
+        inline bool hasNonPawnMaterial(const board::State& state, Color color) noexcept
+        {
+            return !(state.m_piecesBB[color][Piece::KNIGHT] | state.m_piecesBB[color][Piece::BISHOP] |
+                     state.m_piecesBB[color][Piece::ROOK] | state.m_piecesBB[color][Piece::QUEEN])
+                        .isEmpty();
+        }
+
+        /**
+         * @brief Depth reduction of a late quiet move : the deeper the search and the later the move, the less
+         * likely it is to be the best one, so the more it is reduced.
+         *
+         * @param [in] depth : remaining depth
+         * @param [in] index : the move's rank in the ordered list (0 : first)
+         * @return int : the reduction, in plies
+         */
+        inline int lateMoveReduction(int depth, std::size_t index) noexcept
+        {
+            static const auto TABLE = [] {
+                std::array<std::array<int, 64>, MAX_DEPTH + 1> table{};
+                for (int d = 1; d <= MAX_DEPTH; d++)
+                {
+                    for (std::size_t i = 1; i < 64; i++)
+                    {
+                        table[d][i] = static_cast<int>(0.75 + std::log(d) * std::log(static_cast<double>(i)) / 2.25);
+                    }
+                }
+                return table;
+            }();
+
+            return TABLE[std::min(depth, MAX_DEPTH)][std::min<std::size_t>(index, 63)];
         }
 
         /**
@@ -112,7 +176,43 @@ namespace engine::search
 
         for (int depth = 1; depth <= maxDepth; depth++)
         {
-            const int score = this->negamax(depth, 0, -INF, INF);
+            // Aspiration window : the score is usually close to the previous depth's one, and a narrow window
+            // cuts more. If the score falls outside, widen the window on that side and search again
+            int delta = ASPIRATION_WINDOW;
+            int alpha = -INF;
+            int beta = INF;
+            if (depth >= ASPIRATION_MIN_DEPTH && !isMateScore(result.score))
+            {
+                alpha = std::max(result.score - delta, -INF);
+                beta = std::min(result.score + delta, INF);
+            }
+
+            int score;
+            while (true)
+            {
+                score = this->negamax(depth, 0, alpha, beta);
+
+                if (m_stopped)
+                {
+                    break;
+                }
+
+                if (score <= alpha)
+                {
+                    beta = (alpha + beta) / 2;
+                    alpha = std::max(score - delta, -INF);
+                }
+                else if (score >= beta)
+                {
+                    beta = std::min(score + delta, INF);
+                }
+                else
+                {
+                    break;
+                }
+
+                delta *= 2;
+            }
 
             if (m_stopped)
             {
@@ -200,6 +300,19 @@ namespace engine::search
         m_stack.unmakeMove(m_game, move);
     }
 
+    void Searcher::makeNullMove()
+    {
+        m_stack.makeNullMove(m_game);
+        m_game.m_moveList.generateAllMoves(m_game.m_state);
+        m_hashes.push_back(m_game.getHash());
+    }
+
+    void Searcher::unmakeNullMove()
+    {
+        m_hashes.pop_back();
+        m_stack.unmakeNullMove(m_game);
+    }
+
     bool Searcher::isDraw() const noexcept
     {
         const board::State& state = m_game.m_state;
@@ -246,7 +359,9 @@ namespace engine::search
                 const Piece victim = move.getMoveType() == MoveType::EN_PASSANT
                                        ? Piece::PAWN
                                        : state.m_pieceAt[them][move.getToSquare()];
-                score = CAPTURE_SCORE + PIECE_VALUES[victim] * 10 - PIECE_VALUES[move.getFromPiece()] / 10;
+                // Captures losing material (static exchange evaluation) are searched last
+                score = (see(state, move) >= 0 ? CAPTURE_SCORE : BAD_CAPTURE_SCORE) + PIECE_VALUES[victim] * 10 -
+                        PIECE_VALUES[move.getFromPiece()] / 10;
                 if (move.isPromotion())
                 {
                     score += PIECE_VALUES[move.getPromotionPiece()];
@@ -273,7 +388,7 @@ namespace engine::search
         }
     }
 
-    int Searcher::negamax(int depth, int ply, int alpha, int beta)
+    int Searcher::negamax(int depth, int ply, int alpha, int beta, bool allowNull)
     {
         m_pvLength[ply] = ply;
 
@@ -336,6 +451,39 @@ namespace engine::search
             }
         }
 
+        // Static evaluation, for the pruning decisions (meaningless in check : every evasion is searched)
+        const int staticEval = inCheck ? -INF : evaluate(state);
+
+        // Reverse futility pruning : near the leaves, a position far above beta will most likely stay above it
+        if (!pvNode && !inCheck && ply > 0 && depth <= RFP_MAX_DEPTH && !isMateScore(beta) &&
+            staticEval - RFP_MARGIN * depth >= beta)
+        {
+            return staticEval;
+        }
+
+        // Null move pruning : if passing still keeps the score above beta, a real move would too (unless in
+        // zugzwang), so a shallower search can prove the cutoff. Not in the principal variation, nor in check
+        if (allowNull && !pvNode && !inCheck && ply > 0 && depth >= NULL_MOVE_MIN_DEPTH &&
+            hasNonPawnMaterial(state, state.m_sideToMove) && staticEval >= beta)
+        {
+            const int reduction = NULL_MOVE_BASE_REDUCTION + depth / NULL_MOVE_DEPTH_DIVISOR;
+
+            this->makeNullMove();
+            const int score = -this->negamax(depth - 1 - reduction, ply + 1, -beta, -beta + 1, false);
+            this->unmakeNullMove();
+
+            if (m_stopped)
+            {
+                return 0;
+            }
+
+            if (score >= beta)
+            {
+                // A mate found after passing is not proven : don't return it
+                return isMateScore(score) ? beta : score;
+            }
+        }
+
         // Moves, best first (the list is copied : searching a move overwrites the game's one)
         MoveList moves = legal;
         const std::size_t count = moves.size();
@@ -345,6 +493,10 @@ namespace engine::search
         const int originalAlpha = alpha;
         int bestScore = -INF;
         Move bestMove{};
+
+        // Futility pruning : near the leaves, quiet moves can't bring a position far below alpha back above it
+        const bool futile = !pvNode && !inCheck && depth <= FUTILITY_MAX_DEPTH && !isMateScore(alpha) &&
+                            staticEval + FUTILITY_BASE_MARGIN + FUTILITY_MARGIN * depth <= alpha;
 
         for (std::size_t i = 0; i < count; i++)
         {
@@ -359,7 +511,17 @@ namespace engine::search
             std::swap(moves[i], moves[best]);
             const Move move = moves[i];
 
+            // Quiet moves ordered by history only (not the TT move, nor a killer)
+            const bool lateQuiet = !isCapture(move) && !move.isPromotion() && scores[i] < KILLER_SCORE - 1;
+
             this->makeMove(move);
+
+            // Skip futile quiet moves, but not the first one, nor checking moves
+            if (futile && i > 0 && lateQuiet && !m_game.m_state.m_isChecked)
+            {
+                this->unmakeMove(move);
+                continue;
+            }
 
             // Principal variation search : the first move with the full window, the others with a null
             // window, searched again with the full one if they turn out better
@@ -370,7 +532,21 @@ namespace engine::search
             }
             else
             {
-                score = -this->negamax(depth - 1, ply + 1, -alpha - 1, -alpha);
+                // Late move reductions : late quiet moves are searched shallower first, and again at full depth
+                // if they turn out better than expected. Not when in check, nor for checking moves
+                int reduction = 0;
+                if (depth >= LMR_MIN_DEPTH && i >= LMR_FULL_DEPTH_MOVES && lateQuiet && !inCheck &&
+                    !m_game.m_state.m_isChecked)
+                {
+                    reduction = lateMoveReduction(depth, i) - (pvNode ? 1 : 0);
+                    reduction = std::clamp(reduction, 0, depth - 2);
+                }
+
+                score = -this->negamax(depth - 1 - reduction, ply + 1, -alpha - 1, -alpha);
+                if (reduction > 0 && score > alpha)
+                {
+                    score = -this->negamax(depth - 1, ply + 1, -alpha - 1, -alpha);
+                }
                 if (score > alpha && score < beta)
                 {
                     score = -this->negamax(depth - 1, ply + 1, -beta, -alpha);
@@ -482,10 +658,22 @@ namespace engine::search
             std::swap(moves[i], moves[best]);
             const Move move = moves[i];
 
-            if (!inCheck && !isCapture(move) && !move.isPromotion())
+            if (!inCheck && (scores[i] < 0 || (!isCapture(move) && !move.isPromotion())))
             {
-                // The remaining moves are quiet (captures and promotions are sorted first)
+                // The remaining moves are quiet moves or captures losing material (sorted after the others)
                 break;
+            }
+
+            // Delta pruning : even winning the captured piece leaves the score far below alpha
+            if (!inCheck && !move.isPromotion())
+            {
+                const Piece victim = move.getMoveType() == MoveType::EN_PASSANT
+                                       ? Piece::PAWN
+                                       : state.m_pieceAt[state.getEnemyColor()][move.getToSquare()];
+                if (bestScore + PIECE_VALUES[victim] + DELTA_MARGIN <= alpha)
+                {
+                    continue;
+                }
             }
 
             this->makeMove(move);
