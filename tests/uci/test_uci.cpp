@@ -7,6 +7,7 @@
  * @brief Tests the UCI protocol : command parsing, time management, and the engine's answers.
  */
 
+#include <format>
 #include <gtest/gtest.h>
 #include <sstream>
 #include <thread>
@@ -195,7 +196,7 @@ namespace test
 
         auto output = lines(out);
         ASSERT_GE(output.size(), 4U);
-        EXPECT_EQ(output[0], "id name Better Chess Engine");
+        EXPECT_EQ(output[0], std::format("id name Better Chess Engine {}", ENGINE_VERSION));
         EXPECT_EQ(output[1], "id author Thibault Thomas");
         EXPECT_EQ(output[output.size() - 2], "uciok");
         EXPECT_EQ(output.back(), "readyok");

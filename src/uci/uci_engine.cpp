@@ -385,7 +385,7 @@ namespace uci
 
     void UciEngine::uci()
     {
-        this->send(std::format("id name {}", ENGINE_NAME));
+        this->send(std::format("id name {} {}", ENGINE_NAME, ENGINE_VERSION));
         this->send(std::format("id author {}", ENGINE_AUTHOR));
         this->send(std::format("option name Hash type spin default {} min 1 max {}", DEFAULT_HASH_MB, MAX_HASH_MB));
         this->send("uciok");
