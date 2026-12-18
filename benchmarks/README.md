@@ -18,10 +18,12 @@ Development machine: AMD Ryzen 7 7700X (8 cores, 16 threads), Debian 13, clang 1
 |---|---|---|---|---|
 | [1.0.0](v1.0.0/) | 1,783 M nodes/s | (no search) | | |
 | [1.1.0](v1.1.0/) | 1,707 M nodes/s | 3.98 M nodes/s | 48,571,324 | [vs Stockfish](v1.1.0/strength.md) |
+| [1.2.0](v1.2.0/) | 1,692 M nodes/s | 3.99 M nodes/s | 48,571,324 | same engine as 1.1.0 |
 
 Notes:
 - 1.0.0 was measured with the benchmark code of 1.1.0, built on the 1.0.0 engine, so that both versions run the same benchmark. Both count exactly the same nodes on every position.
 - 1.1.0 is about 4 % slower at move generation than 1.0.0: making a move now updates the position's hash incrementally (for the transposition table and repetitions), which the search needs.
+- 1.2.0 doesn't change the engine (console games against it, benchmarks): same signature as 1.1.0, and speeds within the measures' noise.
 - From one run to the next, speeds vary by about 2 %: compare versions measured on the same machine, and only trust bigger differences.
 - Before 1.1.0, the perft benchmark generated the moves of every position twice: its older results (about 750 M nodes/s, kept in the git history) can't be compared with these.
 

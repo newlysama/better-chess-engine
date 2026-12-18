@@ -1,7 +1,7 @@
 project(
   'better-chess-engine',
   'cpp',
-  version : '1.1.0',
+  version : '1.2.0',
   default_options: [
     'cpp_std=c++23',
     'warning_level=3',
