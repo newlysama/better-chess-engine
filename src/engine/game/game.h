@@ -107,6 +107,21 @@ namespace engine::game
         }
 
         /**
+         * @brief Make a null move : the side to move passes its turn (used by the search's null move pruning).
+         * Never legal in a game, and never made when in check.
+         *
+         * @param [out] unmakeInfo : Where to save the previous state
+         */
+        void makeNullMove(UnmakeInfo& unmakeInfo) noexcept;
+
+        /**
+         * @brief Unmake a null move. The legal moves list is not restored.
+         *
+         * @param [in] unmakeInfo : The state saved when the null move was made
+         */
+        void unmakeNullMove(const UnmakeInfo& unmakeInfo) noexcept;
+
+        /**
          * @brief Unmake a move (used in move simulation). The legal moves list is not restored.
          *
          * @param [in] move       : The move to unmake
@@ -269,25 +284,7 @@ namespace engine::game
             // Save current state infos
             if constexpr (SAVE_STATE)
             {
-                unmakeInfo->prevHash = m_state.m_hash;
-
-                unmakeInfo->capPiece = Piece::UNKNOWN_PIECE;
-                unmakeInfo->capColor = Color::UNKNOWN_COLOR;
-                unmakeInfo->capSquare = -1;
-
-                unmakeInfo->prevCastlingRights = m_state.m_castlingRights;
-                unmakeInfo->prevEpSquare = m_state.m_epSquare;
-                unmakeInfo->prevHalfMoveClock = m_state.m_halfMoveClock;
-                unmakeInfo->prevFullMoveClock = m_state.m_fullMoveClock;
-
-                unmakeInfo->prevIsChecked = m_state.m_isChecked;
-                unmakeInfo->prevIsDoubleCheked = m_state.m_isDoubleChecked;
-                unmakeInfo->prevIsCheckmate = m_state.m_isCheckMate;
-
-                unmakeInfo->prevPinnedBB = m_state.m_pinnedBB;
-                unmakeInfo->prevTargetsBB = m_state.m_targetsBB;
-                unmakeInfo->prevBlockersBB = m_state.m_blockersBB;
-                unmakeInfo->prevCheckersBB = m_state.m_checkersBB;
+                this->saveState(*unmakeInfo);
             }
 
             Color enemyColor = m_state.getEnemyColor();
@@ -346,6 +343,41 @@ namespace engine::game
             m_state.m_hash ^=
                 keys.side ^ keys.castling[prevCastlingRights & 0xF] ^ keys.castling[m_state.m_castlingRights & 0xF];
         }
+
+        /**
+         * @brief Save the parts of the state a move changes, to restore them when unmaking it.
+         *
+         * @param [out] unmakeInfo : Where to save them
+         */
+        inline void saveState(UnmakeInfo& unmakeInfo) const noexcept
+        {
+            unmakeInfo.prevHash = m_state.m_hash;
+
+            unmakeInfo.capPiece = core::Piece::UNKNOWN_PIECE;
+            unmakeInfo.capColor = core::Color::UNKNOWN_COLOR;
+            unmakeInfo.capSquare = -1;
+
+            unmakeInfo.prevCastlingRights = m_state.m_castlingRights;
+            unmakeInfo.prevEpSquare = m_state.m_epSquare;
+            unmakeInfo.prevHalfMoveClock = m_state.m_halfMoveClock;
+            unmakeInfo.prevFullMoveClock = m_state.m_fullMoveClock;
+
+            unmakeInfo.prevIsChecked = m_state.m_isChecked;
+            unmakeInfo.prevIsDoubleCheked = m_state.m_isDoubleChecked;
+            unmakeInfo.prevIsCheckmate = m_state.m_isCheckMate;
+
+            unmakeInfo.prevPinnedBB = m_state.m_pinnedBB;
+            unmakeInfo.prevTargetsBB = m_state.m_targetsBB;
+            unmakeInfo.prevBlockersBB = m_state.m_blockersBB;
+            unmakeInfo.prevCheckersBB = m_state.m_checkersBB;
+        }
+
+        /**
+         * @brief Restore the parts of the state saved by saveState() (the pieces are restored by the caller).
+         *
+         * @param [in] unmakeInfo : The saved state
+         */
+        void restoreState(const UnmakeInfo& unmakeInfo) noexcept;
 
         /**
          * @brief Load a position from FEN notation, and reset the game's history.

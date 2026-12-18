@@ -272,6 +272,11 @@ namespace engine::game
             m_state.movePiece<false>(move.getFromPiece(), move.getToSquare(), move.getFromSquare());
         }
 
+        this->restoreState(unmakeInfo);
+    }
+
+    void Game::restoreState(const UnmakeInfo& unmakeInfo) noexcept
+    {
         m_state.m_castlingRights = unmakeInfo.prevCastlingRights;
         m_state.m_halfMoveClock = unmakeInfo.prevHalfMoveClock;
         m_state.m_fullMoveClock = unmakeInfo.prevFullMoveClock;
@@ -287,6 +292,30 @@ namespace engine::game
         m_state.m_blockersBB = unmakeInfo.prevBlockersBB;
 
         m_state.m_hash = unmakeInfo.prevHash;
+    }
+
+    void Game::makeNullMove(UnmakeInfo& unmakeInfo) noexcept
+    {
+        assert(!m_state.m_isChecked && "A null move can't be made when in check");
+
+        this->saveState(unmakeInfo);
+
+        // Passing is like a quiet move that moves no piece : no en passant capture, one more half move
+        m_state.m_epSquare = -1;
+        m_state.m_halfMoveClock++;
+        if (m_state.m_sideToMove == Color::BLACK)
+        {
+            m_state.m_fullMoveClock++;
+        }
+
+        m_state.m_sideToMove = m_state.getEnemyColor();
+        m_state.m_hash ^= board::zobrist::KEYS.side;
+    }
+
+    void Game::unmakeNullMove(const UnmakeInfo& unmakeInfo) noexcept
+    {
+        m_state.m_sideToMove = m_state.getEnemyColor();
+        this->restoreState(unmakeInfo);
     }
 
     std::expected<void, std::string> Game::playMove(const Move& move) noexcept

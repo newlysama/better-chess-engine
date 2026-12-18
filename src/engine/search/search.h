@@ -69,10 +69,12 @@ namespace engine::search
      * @brief Searches the best move of a position.
      *
      * @details
-     * Negamax with alpha-beta pruning (principal variation search), iterative deepening, quiescence search,
-     * check extension, transposition table, and move ordering (transposition table move, captures by
-     * MVV-LVA, killer moves, history heuristic). Draws by repetition (including the game's history),
-     * 50-move rule and insufficient material are detected.
+     * Negamax with alpha-beta pruning (principal variation search), iterative deepening with aspiration
+     * windows, quiescence search with delta pruning, check extension, transposition table.
+     * Selectivity : reverse futility, futility and null move pruning, late move reductions.
+     * Move ordering : transposition table move, captures by MVV-LVA (those losing material, by static exchange
+     * evaluation, last), killer moves, history heuristic.
+     * Draws by repetition (including the game's history), 50-move rule and insufficient material are detected.
      *
      * A searcher owns its search stack and transposition table : use one per thread.
      * stop() can be called from another thread to end the search early.
@@ -119,13 +121,14 @@ namespace engine::search
         /**
          * @brief Alpha-beta search of the current position.
          *
-         * @param [in] depth : remaining depth
-         * @param [in] ply   : distance to the root
-         * @param [in] alpha : lower bound of the window
-         * @param [in] beta  : upper bound of the window
+         * @param [in] depth     : remaining depth
+         * @param [in] ply       : distance to the root
+         * @param [in] alpha     : lower bound of the window
+         * @param [in] beta      : upper bound of the window
+         * @param [in] allowNull : whether a null move can be tried (not right after another one)
          * @return int : the score, from the side to move's point of view
          */
-        int negamax(int depth, int ply, int alpha, int beta);
+        int negamax(int depth, int ply, int alpha, int beta, bool allowNull = true);
 
         /**
          * @brief Search captures only, until the position is quiet (avoids the horizon effect).
@@ -146,6 +149,16 @@ namespace engine::search
          * @brief Unmake the last made move.
          */
         void unmakeMove(const game::Move& move);
+
+        /**
+         * @brief Make a null move (the side to move passes), generate the opponent's moves, and record the hash.
+         */
+        void makeNullMove();
+
+        /**
+         * @brief Unmake the last made null move.
+         */
+        void unmakeNullMove();
 
         /**
          * @brief Give each legal move of the current position an ordering score (higher : searched first).

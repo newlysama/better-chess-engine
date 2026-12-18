@@ -67,13 +67,14 @@ Moves can be converted to and from **UCI** notation (`e2e4`, `e7e8q`), with expl
 ### 🤖 Evaluation and search
 The engine can find the best move of a position (`src/engine/search/`), the first building block of the AI:
 - **Evaluation** (`evaluate`): material and piece-square tables (PeSTO), with middle game and end game values blended according to the material left (tapered evaluation)
-- **Search** (`Searcher`): negamax with alpha-beta pruning (principal variation search), iterative deepening, quiescence search on captures and promotions, check extension
-- **Move ordering**: transposition table move, captures by MVV-LVA, promotions, killer moves, history heuristic
+- **Search** (`Searcher`): negamax with alpha-beta pruning (principal variation search), iterative deepening with aspiration windows, quiescence search on captures and promotions (with delta pruning), check extension
+- **Selectivity**: null move pruning, late move reductions, reverse futility and futility pruning: unpromising moves are searched shallower, or not at all, to search the others deeper
+- **Move ordering**: transposition table move, captures by MVV-LVA, promotions, killer moves, history heuristic; captures losing material, by static exchange evaluation (SEE), come last and are skipped in the quiescence search
 - **Transposition table**: fixed size cache of the searched positions, indexed by the incremental Zobrist hash
 - **Draws**: repetitions (including the game's history), 50-move rule, insufficient material
 - **Limits**: depth, time, number of nodes, or `stop()` from another thread; a legal move is always returned
 
-For reference, it reaches depth 8 from the starting position in 1 second (about 4 million nodes per second, on the development machine).
+For reference, it reaches depth 14 from the starting position in 1 second, on the development machine (depth 8 in 1.2.0, before selectivity).
 
 ### ♞ UCI protocol
 A UCI build (`-Duci=true`) speaks the standard **UCI protocol** on stdin / stdout, so the engine can be used in chess GUIs (Cute Chess, Arena, En Croissant...) and played against other engines with match tools (fastchess, cutechess-cli), to measure its strength. See [Engine (UCI)](#engine-uci).
@@ -122,9 +123,10 @@ Scripts in `scripts/` record each version's results in `benchmarks/`, test engin
 Engine tests (GoogleTest, `test_engine`) cover:
 - FEN parsing (`test_fen_constructor.cpp`) and export (`test_fen_export.cpp`)
 - Make/unmake symmetry through the search stack (`test_make_unmake.cpp`)
-- Incremental Zobrist hash, checked against the hash computed from scratch at every node of perft trees (`test_hash.cpp`)
+- Incremental Zobrist hash, checked against the hash computed from scratch at every node of perft trees, null moves included (`test_hash.cpp`)
 - Evaluation: balance, symmetry between a position and its mirror, material (`test_evaluation.cpp`)
 - Search: mates in 1 and 2, tactics, draws by insufficient material and repetition, legal principal variations, depth, time and nodes limits, stop from another thread (`test_search.cpp`)
+- Static exchange evaluation: winning, losing and equal captures, x-rays, the king recapturing last, en passant (`test_see.cpp`)
 - The engine as a player: levels, chosen moves (`test_engine_player.cpp`)
 - Benchmarks: perft counts, parallel perft, the search's deterministic node count (`test_benchmark.cpp`)
 - UCI move notation (`test_uci.cpp`)

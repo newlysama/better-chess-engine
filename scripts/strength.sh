@@ -25,6 +25,8 @@ GAMES="${GAMES:-100}"
 
 if [[ "$NAME" == "." ]]; then
     COMMIT="$(git -C "$REPO_ROOT" rev-parse --short HEAD) (working tree)"
+elif [[ -f "$NAME" ]]; then
+    COMMIT="unknown (binary $NAME)"
 else
     COMMIT="$(git -C "$REPO_ROOT" rev-parse --short "$NAME^{commit}") ($NAME)"
 fi
