@@ -109,7 +109,7 @@ export const fr: Record<MessageKey, string> = {
   "home.playEngine": "Jouer contre le moteur",
   "home.engineLevel": "Niveau du moteur",
   "home.engineColor": "Ta couleur contre le moteur",
-  "home.against": "contre {character}",
+  "home.against": "face à {character}",
   "home.inviteFriend": "Inviter un ami",
   "home.haveCode": "J'ai un code",
   "home.chooseOpponent": "Choisis ton adversaire",
