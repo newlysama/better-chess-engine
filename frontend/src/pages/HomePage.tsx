@@ -26,6 +26,8 @@ export function HomePage() {
   const [level, setLevel] = useState<EngineLevel>(() => loadSettings().level);
   const [color, setColor] = useState<ColorChoice>(() => loadSettings().color);
   const character = characterFor(level);
+  // Read each render (not once) so the site's motion setting applies on the next render without a reload
+  const still = reducedMotion(loadSettings());
 
   const pickLevel = (next: EngineLevel) => {
     setLevel(next);
@@ -61,7 +63,8 @@ export function HomePage() {
                   aria-checked={checked}
                   onClick={() => pickLevel(value)}
                   className={clsx(
-                    "flex h-26 flex-col justify-between p-2.5 text-left ring-2 ring-ink ring-inset transition-transform duration-100 active:scale-[0.96] motion-reduce:transition-none motion-reduce:active:scale-100 lg:h-32 lg:p-3",
+                    "flex h-26 flex-col justify-between p-2.5 text-left ring-2 ring-ink ring-inset lg:h-32 lg:p-3",
+                    !still && "transition-transform duration-100 active:scale-[0.96]",
                     checked ? "bg-ink text-ground" : "hover:bg-ink/5 active:bg-ink/10",
                     FOCUS,
                   )}

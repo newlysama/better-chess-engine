@@ -1,5 +1,13 @@
 import clsx from "clsx";
-import { useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent } from "react";
+import {
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type MouseEvent,
+  type PointerEvent,
+} from "react";
 
 import { useT } from "../i18n";
 import { groupLegalMoves, isPromotion } from "../lib/game";
@@ -89,7 +97,13 @@ export function Board({ fen, orientation, legalMoves, lastMove, check, interacti
     const rect = end.getBoundingClientRect();
     const offset = `translate(${start.left - rect.left}px, ${start.top - rect.top}px)`;
     // z-index keeps the piece above the squares it crosses; both reset when the animation ends
-    piece.animate([{ transform: offset, zIndex: 20 }, { transform: "none", zIndex: 20 }], GLIDE);
+    piece.animate(
+      [
+        { transform: offset, zIndex: 20 },
+        { transform: "none", zIndex: 20 },
+      ],
+      GLIDE,
+    );
   }, [fen, orientation, from, to]);
 
   const targets = selected ? (moves.get(selected) ?? new Set<string>()) : new Set<string>();
@@ -193,6 +207,7 @@ export function Board({ fen, orientation, legalMoves, lastMove, check, interacti
   };
 
   const squares = [];
+  const coords = [];
   for (let row = 0; row < 8; row++) {
     for (let col = 0; col < 8; col++) {
       const square = squareName(row, col, orientation);
@@ -231,20 +246,13 @@ export function Board({ fen, orientation, legalMoves, lastMove, check, interacti
             ) : (
               <span className="absolute inset-[37%] rounded-full bg-ink/55" />
             ))}
-          {col === 0 && (
-            <span aria-hidden className="absolute top-0.5 left-1 text-[0.625rem] leading-none font-semibold text-ink">
-              {square[1]}
-            </span>
-          )}
-          {row === 7 && (
-            <span
-              aria-hidden
-              className="absolute right-1 bottom-0.5 text-[0.625rem] leading-none font-semibold text-ink"
-            >
-              {square[0]}
-            </span>
-          )}
         </button>,
+      );
+      coords.push(
+        <span key={square} className="relative">
+          {col === 0 && <span className="absolute top-0.5 left-1">{square[1]}</span>}
+          {row === 7 && <span className="absolute right-1 bottom-0.5">{square[0]}</span>}
+        </span>,
       );
     }
   }
@@ -267,6 +275,13 @@ export function Board({ fen, orientation, legalMoves, lastMove, check, interacti
         }}
       >
         {squares}
+      </div>
+      {/* Coordinates sit outside the square buttons: a visible "8" inside "a8, Black rook" breaks label-in-name */}
+      <div
+        aria-hidden
+        className="pointer-events-none absolute inset-0 grid grid-cols-8 grid-rows-8 text-[0.625rem] leading-none font-semibold text-ink"
+      >
+        {coords}
       </div>
 
       {drag && dragPiece && (

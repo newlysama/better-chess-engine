@@ -260,6 +260,8 @@ function Game({ room, role }: { room: RoomState; role: Role }) {
             </button>
           )}
           <span className="ml-auto flex items-center gap-3 text-[13px] lg:text-[15px]">
+            {/* A title alone is not read by most screen readers; kept outside so the count's own text stays the number */}
+            <span className="sr-only">{t("game.spectators")}</span>
             <span className="flex items-center gap-1" title={t("game.spectators")}>
               <Eye aria-hidden="true" className="size-4" />
               {room.spectators}

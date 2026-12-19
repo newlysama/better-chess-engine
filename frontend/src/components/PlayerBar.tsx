@@ -65,25 +65,27 @@ export function PlayerBar({ color, player, isYou, isTurn, extra, advantage }: Pl
             <span className="shrink-0 bg-mark px-2 text-[13px] text-ink">{t("player.disconnected")}</span>
           )}
         </div>
-        <div className="flex h-5 items-center gap-1.5 text-[13px] lg:text-[15px]">
-          {player?.level && (
-            <span className="truncate">{t("player.engine", { level: t(`level.${player.level}`) })}</span>
-          )}
-          {extra.length > 0 && (
-            <span
-              role="img"
-              aria-label={t("player.material", { pieces: extra.join(", ") })}
-              className="flex h-4 shrink-0 bg-sq-light pr-1 lg:h-5" // Light chip: black pieces stay visible on an ink bar
-            >
-              {extra.map((piece, index) => (
-                <span key={index} className="-mr-1 size-4 lg:size-5">
-                  <Piece code={`${color === "white" ? "w" : "b"}${piece.toUpperCase()}` as PieceCode} />
-                </span>
-              ))}
-            </span>
-          )}
-          {advantage > 0 && <span className="ml-1 tabular-nums">+{advantage}</span>}
-        </div>
+        {(player?.level || extra.length > 0 || advantage > 0) && (
+          <div className="flex h-5 items-center gap-1.5 text-[13px] lg:text-[15px]">
+            {player?.level && (
+              <span className="truncate">{t("player.engine", { level: t(`level.${player.level}`) })}</span>
+            )}
+            {extra.length > 0 && (
+              <span
+                role="img"
+                aria-label={t("player.material", { pieces: extra.join(", ") })}
+                className="flex h-4 shrink-0 bg-sq-light pr-1 lg:h-5" // Light chip: black pieces stay visible on an ink bar
+              >
+                {extra.map((piece, index) => (
+                  <span key={index} className="-mr-1 size-4 lg:size-5">
+                    <Piece code={`${color === "white" ? "w" : "b"}${piece.toUpperCase()}` as PieceCode} />
+                  </span>
+                ))}
+              </span>
+            )}
+            {advantage > 0 && <span className="ml-1 tabular-nums">+{advantage}</span>}
+          </div>
+        )}
       </div>
 
       <span className="shrink-0 text-[13px] lg:text-[15px]">{t(`color.${color}`)}</span>
