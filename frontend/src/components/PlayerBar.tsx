@@ -1,6 +1,10 @@
 import clsx from "clsx";
 
+import { Piece, type PieceCode } from "../board/Piece";
+import { characterFor } from "../characters";
+import { displayName, useT } from "../i18n";
 import type { Color, Player } from "../protocol/messages";
+import { Shape } from "./Shape";
 
 interface PlayerBarProps {
   color: Color;
@@ -11,56 +15,84 @@ interface PlayerBarProps {
   advantage: number; // Material advantage of this player, in pawns (only shown when positive)
 }
 
-const GLYPHS: Record<string, string> = { q: "♛", r: "♜", b: "♝", n: "♞", p: "♟" };
+const SHAPE_COLOR = { mark: "text-mark", act: "text-act", end: "text-end" } as const;
 
+/**
+ * One side of the board: who plays it, with what colour, and the material it is up.
+ * The side to move is filled with ink (the status line says it in words too).
+ */
 export function PlayerBar({ color, player, isYou, isTurn, extra, advantage }: PlayerBarProps) {
+  const t = useT();
+  const character = player?.ai && player.level ? characterFor(player.level) : null;
+  const name = character?.name ?? (player ? displayName(player.name, t) : undefined);
+
   return (
     <div
       className={clsx(
-        "flex items-center gap-3 rounded-xl px-3 py-2 transition-colors",
-        isTurn ? "bg-stone-800/80 ring-1 ring-amber-400/40" : "bg-stone-900/50 ring-1 ring-stone-800",
+        "flex h-14 items-center gap-3 px-3 lg:h-22 lg:gap-4 lg:px-5",
+        isTurn ? "bg-ink text-ground" : "ring-2 ring-ink ring-inset",
       )}
     >
-      <div
-        className={clsx(
-          "flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-xl ring-1",
-          color === "white"
-            ? "bg-stone-100 text-stone-900 ring-stone-300"
-            : "bg-stone-800 text-stone-100 ring-stone-600",
-        )}
-        aria-hidden
-      >
-        ♚
-      </div>
+      {character ? (
+        <Shape
+          kind={character.shape}
+          size={24}
+          className={clsx(
+            "shrink-0 lg:size-10",
+            SHAPE_COLOR[character.color],
+            isTurn && "motion-safe:animate-[spin_2.4s_linear_infinite]",
+          )}
+        />
+      ) : (
+        // A square in the side's colour: outlined for white, filled for black
+        <span
+          aria-hidden="true"
+          className={clsx(
+            "size-6 shrink-0 ring-2 ring-current ring-inset lg:size-10",
+            color === "white" ? "bg-ground" : "bg-ink",
+          )}
+        />
+      )}
 
       <div className="min-w-0 flex-1">
         <div className="flex items-center gap-2">
-          <span className={clsx("truncate font-medium", !player && "text-stone-500 italic")}>
-            {player ? player.name : "Waiting for a player…"}
-          </span>
-          {isYou && <span className="rounded bg-amber-400/15 px-1.5 text-xs font-medium text-amber-300">you</span>}
-          {player?.ai && <span className="rounded bg-sky-400/15 px-1.5 text-xs font-medium text-sky-300">engine</span>}
+          <b className={clsx("truncate text-[17px] lg:text-[22px]", !player && "font-normal italic")}>
+            {player ? name : t("player.waiting")}
+          </b>
+          {isYou && <Badge>{t("player.you")}</Badge>}
+          {player?.ai && <Badge>{t("player.engineBadge")}</Badge>}
           {player && !player.connected && (
-            <span className="rounded bg-red-500/15 px-1.5 text-xs font-medium text-red-300">disconnected</span>
+            <span className="shrink-0 bg-mark px-2 text-[13px] text-ink">{t("player.disconnected")}</span>
           )}
         </div>
-        <div className="flex h-5 items-center gap-1 text-stone-400">
-          <span
-            className="truncate text-base leading-none tracking-tighter"
-            aria-label={`Material: ${extra.join(", ")}`}
-          >
-            {extra.map((piece) => GLYPHS[piece]).join("")}
-          </span>
-          {advantage > 0 && <span className="text-xs font-medium text-stone-300">+{advantage}</span>}
-        </div>
+        {(player?.level || extra.length > 0 || advantage > 0) && (
+          <div className="flex h-5 items-center gap-1.5 text-[13px] lg:text-[15px]">
+            {player?.level && (
+              <span className="truncate">{t("player.engine", { level: t(`level.${player.level}`) })}</span>
+            )}
+            {extra.length > 0 && (
+              <span
+                role="img"
+                aria-label={t("player.material", { pieces: extra.join(", ") })}
+                className="flex h-4 shrink-0 bg-sq-light pr-1 lg:h-5" // Light chip: black pieces stay visible on an ink bar
+              >
+                {extra.map((piece, index) => (
+                  <span key={index} className="-mr-1 size-4 lg:size-5">
+                    <Piece code={`${color === "white" ? "w" : "b"}${piece.toUpperCase()}` as PieceCode} />
+                  </span>
+                ))}
+              </span>
+            )}
+            {advantage > 0 && <span className="ml-1 tabular-nums">+{advantage}</span>}
+          </div>
+        )}
       </div>
 
-      {isTurn && (
-        <span className="flex items-center gap-1.5 text-xs font-medium text-amber-300">
-          <span className="h-2 w-2 animate-pulse rounded-full bg-amber-400" />
-          to move
-        </span>
-      )}
+      <span className="shrink-0 text-[13px] lg:text-[15px]">{t(`color.${color}`)}</span>
     </div>
   );
+}
+
+function Badge({ children }: { children: React.ReactNode }) {
+  return <span className="shrink-0 px-1.5 text-[13px] leading-5 ring-1 ring-current">{children}</span>;
 }

@@ -1,0 +1,140 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-19T12:00:00Z",
+  "title": "Design System: Better Chess",
+  "extensions": {
+    "colorMeta": {
+      "ground": { "role": "neutral", "displayName": "Ground", "canonical": "#f6f4ef", "tonalRamp": ["#2b2a27", "#4a4843", "#6b6862", "#8f8c85", "#b3b0a8", "#d4d1ca", "#e8e6e0", "#f6f4ef"] },
+      "ink": { "role": "neutral", "displayName": "Ink", "canonical": "#121212", "tonalRamp": ["#121212", "#2a2a2a", "#454545", "#636363", "#858585", "#a8a8a8", "#cccccc", "#ececec"] },
+      "act": { "role": "primary", "displayName": "Signal Red", "canonical": "#d7261e", "tonalRamp": ["#3d0a08", "#6b120e", "#9c1b15", "#c2221b", "#d7261e", "#e85c55", "#f2a19c", "#fadedc"] },
+      "act-press": { "role": "primary", "displayName": "Pressed Red", "canonical": "#c2221b", "tonalRamp": ["#3d0a08", "#6b120e", "#9c1b15", "#c2221b", "#d7261e", "#e85c55", "#f2a19c", "#fadedc"] },
+      "end": { "role": "secondary", "displayName": "Bauhaus Blue", "canonical": "#1f4e9e", "tonalRamp": ["#08162d", "#0f2852", "#173c7a", "#1f4e9e", "#4c75bb", "#7f9ed2", "#b6c9e8", "#e3ebf7"] },
+      "mark": { "role": "tertiary", "displayName": "Signal Yellow", "canonical": "#f2b705", "tonalRamp": ["#3d2e01", "#6b5002", "#a07803", "#d19c04", "#f2b705", "#f7cd4f", "#fbe299", "#fdf3d6"] },
+      "sq-light": { "role": "neutral", "displayName": "Light Square", "canonical": "#ecebe5", "tonalRamp": ["#2a2a27", "#4a4944", "#6c6b65", "#908f88", "#b5b4ad", "#d6d5cf", "#ecebe5", "#f7f6f2"] },
+      "sq-dark": { "role": "neutral", "displayName": "Dark Square", "canonical": "#b9b6ad", "tonalRamp": ["#26251f", "#43413b", "#625f57", "#838078", "#a19e95", "#b9b6ad", "#d3d1ca", "#ebeae5"] }
+    },
+    "typographyMeta": {
+      "display": { "displayName": "Display", "purpose": "Result headline only; 60px from lg. Invite code tiles share the 800 weight at 56px." },
+      "headline": { "displayName": "Headline", "purpose": "Dialog and sheet titles, desktop section title; brand wordmark at 800." },
+      "title": { "displayName": "Title", "purpose": "Player names (22px lg); CTA label at 19px." },
+      "body": { "displayName": "Body", "purpose": "Status, move list, links, row buttons (500)." },
+      "label": { "displayName": "Label", "purpose": "Levels, badges, material, tags, spectator count, credit." }
+    },
+    "shadows": [
+      { "name": "toast", "value": "0 6px 16px rgb(18 18 18 / 0.16)", "purpose": "Sonner toasts only, the one floating surface." }
+    ],
+    "motion": [
+      { "name": "piece-glide", "value": "180ms cubic-bezier(0.33, 1, 0.68, 1)", "purpose": "WAAPI glide of the moved piece on a one-move step forward; snaps on drop, history jump, step back, flip." },
+      { "name": "tile-press", "value": "scale(0.96) 100ms", "purpose": "Character tile press feedback." },
+      { "name": "waiting-spin", "value": "spin 2.4s linear infinite", "purpose": "Waiting squares and the turning character shape of the side to move; motion-safe only." },
+      { "name": "home-scene-sway", "value": "±10deg over 40s", "purpose": "Lazy Three.js home board; poster first, hard cut on first frame; gated on hardwareConcurrency >= 4, WebGL and reducedMotion()." },
+      { "name": "victory-burst", "value": "1.5s, 26 shapes, one bounce", "purpose": "Lazy Three.js burst for the winning player only; gated on WebGL and reducedMotion()." }
+    ],
+    "breakpoints": [
+      { "name": "md", "value": "48rem" },
+      { "name": "lg", "value": "64rem" },
+      { "name": "short", "value": "max-height: 719px and width < 64rem" }
+    ]
+  },
+  "components": [
+    {
+      "name": "CTA Bar",
+      "kind": "button",
+      "refersTo": "button-cta",
+      "description": "Red full-width action bar with a play triangle; one per screen.",
+      "html": "<button class=\"ds-cta\"><span><span class=\"ds-cta-main\">Play the engine</span><span class=\"ds-cta-sub\">against Gambit</span></span><svg width=\"14\" height=\"18\" viewBox=\"0 0 14 18\" fill=\"currentColor\" aria-hidden=\"true\"><polygon points=\"0,0 14,9 0,18\"/></svg></button>",
+      "css": ".ds-cta { display: flex; width: 100%; height: 58px; align-items: center; justify-content: space-between; padding: 0 20px; background: var(--color-act, #d7261e); color: #fff; border: 0; border-radius: 0; font-family: 'Jost Variable', system-ui, sans-serif; text-align: left; cursor: pointer; } .ds-cta > span { display: flex; flex-direction: column; } .ds-cta-main { font-size: 19px; line-height: 24px; font-weight: 700; } .ds-cta-sub { font-size: 14px; line-height: 20px; } .ds-cta:hover { background: var(--color-act-press, #c2221b); } .ds-cta:active { transform: translateY(1px); } .ds-cta:focus-visible { outline: 2px solid #121212; outline-offset: 2px; }"
+    },
+    {
+      "name": "Solid Button",
+      "kind": "button",
+      "refersTo": "button-solid",
+      "description": "Ink commit button inside sheets and dialogs.",
+      "html": "<button class=\"ds-btn-solid\">Create a game</button>",
+      "css": ".ds-btn-solid { height: 52px; padding: 0 20px; background: #121212; color: #f6f4ef; border: 0; border-radius: 0; font: 700 16px 'Jost Variable', system-ui, sans-serif; cursor: pointer; } .ds-btn-solid:hover { background: rgb(18 18 18 / 0.85); } .ds-btn-solid:focus-visible { outline: 2px solid #121212; outline-offset: 2px; } .ds-btn-solid:disabled { opacity: 0.4; }"
+    },
+    {
+      "name": "Row Button",
+      "kind": "button",
+      "refersTo": "button-outline",
+      "description": "Outlined square action (Resign, Offer a draw, Leave).",
+      "html": "<button class=\"ds-btn-row\">Resign</button>",
+      "css": ".ds-btn-row { height: 48px; padding: 0 12px; background: transparent; color: #121212; border: 0; border-radius: 0; box-shadow: inset 0 0 0 2px #121212; font: 500 15px 'Jost Variable', system-ui, sans-serif; cursor: pointer; } .ds-btn-row:hover { background: rgb(18 18 18 / 0.05); } .ds-btn-row:active { background: rgb(18 18 18 / 0.1); } .ds-btn-row:focus-visible { outline: 2px solid #121212; outline-offset: 2px; } .ds-btn-row:disabled { opacity: 0.4; }"
+    },
+    {
+      "name": "Character Tile",
+      "kind": "custom",
+      "refersTo": "character-tile",
+      "description": "Engine opponent radio tile: shape, level, name, tag. Selected = ink fill.",
+      "html": "<div class=\"ds-tiles\" role=\"radiogroup\"><button class=\"ds-tile\" role=\"radio\" aria-checked=\"false\"><span class=\"ds-tile-top\"><svg width=\"26\" height=\"26\" viewBox=\"0 0 100 100\" fill=\"#f2b705\"><polygon points=\"50,6 96,94 4,94\"/></svg><span class=\"ds-tile-meta\">Easy</span></span><span><b>Pépin</b><span class=\"ds-tile-meta\">Beginner</span></span></button><button class=\"ds-tile\" role=\"radio\" aria-checked=\"true\"><span class=\"ds-tile-top\"><svg width=\"26\" height=\"26\" viewBox=\"0 0 100 100\" fill=\"#d7261e\"><rect x=\"6\" y=\"6\" width=\"88\" height=\"88\"/></svg><span class=\"ds-tile-meta\">Medium</span></span><span><b>Gambit</b><span class=\"ds-tile-meta\">Club player</span></span></button><button class=\"ds-tile\" role=\"radio\" aria-checked=\"false\"><span class=\"ds-tile-top\"><svg width=\"26\" height=\"26\" viewBox=\"0 0 100 100\" fill=\"#1f4e9e\"><circle cx=\"50\" cy=\"50\" r=\"46\"/></svg><span class=\"ds-tile-meta\">Hard</span></span><span><b>Zug</b><span class=\"ds-tile-meta\">Formidable</span></span></button></div>",
+      "css": ".ds-tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; } .ds-tile { display: flex; flex-direction: column; justify-content: space-between; height: 104px; padding: 10px; background: #f6f4ef; color: #121212; border: 0; border-radius: 0; box-shadow: inset 0 0 0 2px #121212; font-family: 'Jost Variable', system-ui, sans-serif; text-align: left; cursor: pointer; transition: transform 100ms; } .ds-tile b { display: block; font-size: 16px; font-weight: 700; } .ds-tile-top { display: flex; justify-content: space-between; } .ds-tile-meta { display: block; font-size: 13px; line-height: 1.25; } .ds-tile:hover { background: rgb(18 18 18 / 0.05); } .ds-tile:active { transform: scale(0.96); } .ds-tile[aria-checked=true] { background: #121212; color: #f6f4ef; } .ds-tile:focus-visible { outline: 2px solid #121212; outline-offset: 2px; } @media (prefers-reduced-motion: reduce) { .ds-tile { transition: none; } .ds-tile:active { transform: none; } }"
+    },
+    {
+      "name": "Segmented Control",
+      "kind": "chip",
+      "refersTo": "segmented-option",
+      "description": "Colour or language choice: one 2px ring, 2px dividers, selected = ink fill.",
+      "html": "<div class=\"ds-seg\" role=\"radiogroup\"><button role=\"radio\" aria-checked=\"true\">White</button><button role=\"radio\" aria-checked=\"false\">Random</button><button role=\"radio\" aria-checked=\"false\">Black</button></div>",
+      "css": ".ds-seg { display: flex; box-shadow: 0 0 0 2px #121212; } .ds-seg button { flex: 1; height: 44px; background: #f6f4ef; color: #121212; border: 0; border-radius: 0; font: 500 15px 'Jost Variable', system-ui, sans-serif; cursor: pointer; } .ds-seg button + button { border-left: 2px solid #121212; } .ds-seg button:hover { background: rgb(18 18 18 / 0.05); } .ds-seg button[aria-checked=true] { background: #121212; color: #f6f4ef; } .ds-seg button:focus-visible { outline: 2px solid #121212; outline-offset: 2px; }"
+    },
+    {
+      "name": "Code Input",
+      "kind": "input",
+      "refersTo": "input-code",
+      "description": "Six-character invitation code field; focus turns the ring red.",
+      "html": "<input class=\"ds-code\" placeholder=\"K7MQ2X\" maxlength=\"6\" aria-label=\"Invitation code\">",
+      "css": ".ds-code { width: 100%; height: 56px; padding: 0 12px; background: #f6f4ef; color: #121212; border: 0; border-radius: 0; box-shadow: inset 0 0 0 2px #121212; font: 700 24px 'Jost Variable', system-ui, sans-serif; text-align: center; letter-spacing: 0.35em; text-transform: uppercase; font-variant-numeric: tabular-nums; } .ds-code::placeholder { color: rgb(18 18 18 / 0.6); } .ds-code:focus { outline: none; box-shadow: inset 0 0 0 2px #d7261e; }"
+    },
+    {
+      "name": "Player Bar",
+      "kind": "custom",
+      "refersTo": "player-bar",
+      "description": "One side of the board; ink fill marks the side to move.",
+      "html": "<div class=\"ds-bar ds-bar-turn\"><svg width=\"24\" height=\"24\" viewBox=\"0 0 100 100\" fill=\"#d7261e\" aria-hidden=\"true\"><rect x=\"6\" y=\"6\" width=\"88\" height=\"88\"/></svg><div class=\"ds-bar-who\"><b>Gambit</b> <span class=\"ds-badge\">engine</span><div class=\"ds-bar-meta\">Engine (Medium)</div></div><span class=\"ds-bar-meta\">Black</span></div>",
+      "css": ".ds-bar { display: flex; align-items: center; gap: 12px; height: 56px; padding: 0 12px; background: #f6f4ef; color: #121212; box-shadow: inset 0 0 0 2px #121212; font-family: 'Jost Variable', system-ui, sans-serif; } .ds-bar-turn { background: #121212; color: #f6f4ef; box-shadow: none; } .ds-bar-who { flex: 1; min-width: 0; } .ds-bar-who b { font-size: 17px; font-weight: 700; } .ds-bar-meta { font-size: 13px; } .ds-badge { padding: 0 6px; font-size: 13px; line-height: 20px; box-shadow: 0 0 0 1px currentColor; }"
+    },
+    {
+      "name": "Board Squares",
+      "kind": "custom",
+      "description": "Square states: plain, last move (yellow 55 % + ink inset), check (red 4px ring), legal target dot.",
+      "html": "<div class=\"ds-board\"><button class=\"ds-sq ds-sq-light\" aria-label=\"e4\"></button><button class=\"ds-sq ds-sq-dark ds-sq-last\" aria-label=\"e5\"></button><button class=\"ds-sq ds-sq-light ds-sq-check\" aria-label=\"e8\"></button><button class=\"ds-sq ds-sq-dark\" aria-label=\"d6\"><span class=\"ds-dot\"></span></button></div>",
+      "css": ".ds-board { display: grid; grid-template-columns: repeat(4, 56px); border: 2px solid #121212; width: max-content; } .ds-sq { position: relative; aspect-ratio: 1; border: 0; border-radius: 0; padding: 0; cursor: pointer; } .ds-sq-light { background: #ecebe5; } .ds-sq-dark { background: #b9b6ad; } .ds-sq-last::after { content: ''; position: absolute; inset: 0; background: rgb(242 183 5 / 0.55); box-shadow: inset 0 0 0 2px #121212; } .ds-sq-check::after { content: ''; position: absolute; inset: 0; box-shadow: inset 0 0 0 4px #d7261e; } .ds-dot { position: absolute; inset: 37%; border-radius: 9999px; background: rgb(18 18 18 / 0.55); } .ds-sq:focus-visible { z-index: 1; outline: 3px solid #1f4e9e; outline-offset: -3px; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Bauhaus Game Board",
+    "overview": "Chess as a Bauhaus object: an off-white ground, ink, three primary colours, and three shapes (triangle, square, circle). Each block of a screen carries one idea. Colour is a signal with one job each: red acts, blue ends, yellow marks. The board comes first on every screen, and every screen fits the viewport with no page scroll.\n\nThe register is playful, a game and not a tool. Delight lives in the game itself: the piece glide, the tile press, short sound blips, the three geometric characters and their lines. 3D and motion are optional extras, loaded late, and they turn off for reduced motion, weak devices, and no WebGL. The direction refuses the category default: no dark UI, no wood or green board, no card grid of options.",
+    "keyCharacteristics": [
+      "Off-white ground, ink text, flat colour fields, no gradients.",
+      "Square corners everywhere; circles only where the shape is a circle.",
+      "2px ink rules draw every outline, divider and frame.",
+      "Jost at four weights; sizes in a small px set (13 / 15 / 17 / 19 / 24 / 40).",
+      "Three characters as pure shapes: Pépin (yellow triangle), Gambit (red square), Zug (blue circle).",
+      "One screen, no scroll: long content (the move list) scrolls inside its own box."
+    ],
+    "rules": [
+      { "name": "The One Job Rule", "body": "Red acts, blue ends, yellow marks. Never use red for decoration, blue for an action outside the end field, or yellow for anything that is not \"this one, now\".", "section": "colors" },
+      { "name": "The Ink On Yellow Rule", "body": "Text on yellow is ink; text on red and blue is ground or white. The invite code tiles cycle red / blue / yellow / ink under this rule.", "section": "colors" },
+      { "name": "The Not Only Colour Rule", "body": "Every colour signal has a second cue: last move has an ink outline, check a 4px ring, the side to move an ink fill plus the status line in words, the active move a bold weight.", "section": "colors" },
+      { "name": "The Four Weights Rule", "body": "400 for reading, 500 for controls, 700 for names and buttons that commit, 800 for the brand, the result and the code. No other weights.", "section": "typography" },
+      { "name": "The Flat Field Rule", "body": "Surfaces are flat colour. Real light and shadow exist only inside the 3D home scene.", "section": "elevation" }
+    ],
+    "dos": [
+      "Do keep red for actions, blue for the end of a game, yellow for the last move and the current item.",
+      "Do draw outlines with 2px ink rules and keep corners square (radius 0); round only true circles.",
+      "Do fit every screen in `100dvh`; give long content its own scroll box.",
+      "Do pair every colour cue with a shape, ring, weight or word.",
+      "Do gate every animation on `reducedMotion()` and listen to `settings-change`.",
+      "Do keep `three` in lazy chunks, behind a poster, and swap with a hard cut.",
+      "Do keep SAN in English and character names untranslated."
+    ],
+    "donts": [
+      "Don't add page scroll or a below-the-fold section; use a sheet.",
+      "Don't add gradients, rounded cards, or shadows outside the toast.",
+      "Don't use red for decoration or put white text on yellow.",
+      "Don't crossfade the poster and the 3D scene.",
+      "Don't add popups or modals for the characters' lines.",
+      "Don't load fonts from a CDN or use Unicode piece glyphs."
+    ]
+  }
+}
