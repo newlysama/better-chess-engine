@@ -134,7 +134,7 @@ function buildScene() {
   return { scene, world, materials: [ink, ivory, blackPiece, squares, yellow, red, blue, shadowMat], texture };
 }
 
-/** `onReady` fires once the first frame with compiled shaders is on screen (the page fades its poster out then). */
+/** `onReady` fires once the first frame with compiled shaders is on screen (the page swaps its poster for it then). */
 export default function HomeScene({ className, onReady }: { className?: string; onReady?: () => void }) {
   const hostRef = useRef<HTMLDivElement>(null);
 

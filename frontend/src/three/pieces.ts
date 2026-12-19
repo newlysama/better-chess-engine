@@ -228,27 +228,32 @@ function king(): BufferGeometry {
 
 function knight(): BufferGeometry {
   const base = lathe(...foot(0.33), 0.25, 0.17, 0.22, 0.24, 0.24, 0.27, 0.2, 0.3, 0, 0.3);
-  // Head silhouette facing +x, extruded and bevelled
+  // Head silhouette traced from the cburnett 2D knight (src/board/pieces/wN.svg, 45×45 units), mirrored to face +x
+  const k = 0.024;
+  const x = (X: number) => (26.5 - X) * k;
+  const y = (Y: number) => 0.3 + (39 - Y) * k;
   const s = new Shape();
-  s.moveTo(-0.22, 0.28);
-  s.lineTo(0.2, 0.28);
-  s.quadraticCurveTo(0.22, 0.4, 0.15, 0.48); // chest
-  s.quadraticCurveTo(0.08, 0.54, 0.12, 0.58); // throat
-  s.lineTo(0.38, 0.6); // under the jaw
-  s.quadraticCurveTo(0.47, 0.62, 0.44, 0.71); // nose
-  s.lineTo(0.2, 0.86); // bridge of the muzzle
-  s.quadraticCurveTo(0.14, 0.9, 0.13, 0.95); // forehead
-  s.lineTo(0.1, 1.05); // ear tip
-  s.lineTo(0.02, 0.97);
-  s.quadraticCurveTo(-0.14, 0.94, -0.24, 0.76); // poll and mane
-  s.quadraticCurveTo(-0.3, 0.56, -0.22, 0.28);
-  const depth = 0.2;
+  s.moveTo(x(15), y(39));
+  s.bezierCurveTo(x(15), y(30), x(25), y(32.5), x(23), y(18)); // chest up to the throat
+  s.bezierCurveTo(x(23.4), y(20.9), x(17.5), y(25.4), x(16), y(27)); // under the jaw
+  s.bezierCurveTo(x(13), y(29), x(13.2), y(31.3), x(11), y(31)); // chin
+  s.quadraticCurveTo(x(7), y(31), x(7), y(27)); // muzzle
+  s.quadraticCurveTo(x(8), y(22), x(13), y(15)); // bridge of the nose
+  s.quadraticCurveTo(x(14.9), y(13.1), x(15), y(11.5)); // forehead
+  s.lineTo(x(14.5), y(7.5)); // ear tip
+  s.lineTo(x(18.5), y(10.5));
+  s.lineTo(x(21.5), y(7.5)); // second ear
+  s.lineTo(x(23), y(10.5));
+  s.bezierCurveTo(x(33), y(11), x(38.5), y(18), x(38), y(39)); // mane down the back
+  s.closePath();
+  // Depth about a third of the head's width, bevel included: thin enough that the profile reads
+  const depth = 0.15;
   const head = new ExtrudeGeometry(s, {
     depth,
     bevelEnabled: true,
-    bevelThickness: 0.045,
-    bevelSize: 0.03,
-    bevelSegments: 4,
+    bevelThickness: 0.04,
+    bevelSize: 0.025,
+    bevelSegments: 3,
     curveSegments: 10,
   });
   head.translate(0, 0, -depth / 2);

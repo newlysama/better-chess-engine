@@ -26,8 +26,7 @@ export function HomePage() {
   const [level, setLevel] = useState<EngineLevel>(() => loadSettings().level);
   const [color, setColor] = useState<ColorChoice>(() => loadSettings().color);
   const character = characterFor(level);
-  // Read each render (not once) so the site's motion setting applies on the next render without a reload
-  const still = reducedMotion(loadSettings());
+  const still = useStill();
 
   const pickLevel = (next: EngineLevel) => {
     setLevel(next);
@@ -118,47 +117,59 @@ export function HomePage() {
 const LINK = "h-11 underline-offset-4 hover:text-act hover:underline";
 const POSTER = { src: "/home-board.webp", width: 358, height: 356 };
 
+/** The site's motion setting, kept current: the settings dialog applies it without a reload. */
+function useStill() {
+  const [still, setStill] = useState(() => reducedMotion(loadSettings()));
+  useEffect(() => {
+    const update = () => setStill(reducedMotion(loadSettings()));
+    window.addEventListener("settings-change", update);
+    return () => window.removeEventListener("settings-change", update);
+  }, []);
+  return still;
+}
+
 /**
- * The home board: a still poster first (the LCP image), then the Three.js scene once the page is idle, faded in
- * over it. No scene at all without WebGL, on a weak device, or with reduced motion: the poster stays.
+ * The home board: a still poster first (the LCP image), then the Three.js scene once the page is idle.
+ * No scene at all without WebGL, on a weak device, or with reduced motion: the poster stays.
  */
 function BoardPanel() {
-  const [scene, setScene] = useState(false);
+  const still = useStill();
+  const [capable, setCapable] = useState<boolean | null>(null);
   const [ready, setReady] = useState(false);
+  const scene = capable === true && !still;
+  // Motion turned off: the scene unmounts, so the poster must show again
+  if (!scene && ready) setReady(false);
 
   useEffect(() => {
-    const decide = () => {
-      // supportsWebGL() opens a real GL context: test it last
-      if (!reducedMotion(loadSettings()) && (navigator.hardwareConcurrency ?? 4) >= 4 && supportsWebGL()) {
-        setScene(true);
-      }
-    };
+    if (still || capable !== null) return;
+    // supportsWebGL() opens a real GL context: test it last
+    const decide = () => setCapable((navigator.hardwareConcurrency ?? 4) >= 4 && supportsWebGL());
     if ("requestIdleCallback" in window) {
       const id = requestIdleCallback(decide, { timeout: 2000 });
       return () => cancelIdleCallback(id);
     }
     const id = setTimeout(decide, 200);
     return () => clearTimeout(id);
-  }, []);
+  }, [still, capable]);
 
-  const fade = "transition-opacity duration-700 ease-out motion-reduce:transition-none";
   return (
     <div
       data-testid="home-board"
       aria-hidden="true"
       className="relative max-h-88 min-h-24 flex-1 lg:h-full lg:max-h-none"
     >
+      {/* Hard cut, no crossfade: the poster and the live frame are framed differently, a fade shows two boards */}
       <img
         {...POSTER}
         alt=""
         fetchPriority="high"
         decoding="async"
-        className={clsx("absolute inset-0 size-full object-contain", fade, ready && "opacity-0")}
+        className={clsx("absolute inset-0 size-full object-contain", ready && "invisible")}
       />
       {scene && (
-        // The poster is the visual fallback: it stays under the scene until the first frame is drawn
+        // The poster is the visual fallback: it stays until the first frame is drawn, then both swap in one commit
         <Suspense fallback={null}>
-          <HomeScene onReady={() => setReady(true)} className={clsx("absolute inset-0", fade, !ready && "opacity-0")} />
+          <HomeScene onReady={() => setReady(true)} className={clsx("absolute inset-0", !ready && "opacity-0")} />
         </Suspense>
       )}
     </div>

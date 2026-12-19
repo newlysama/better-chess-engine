@@ -36,6 +36,8 @@ export function saveSettings(patch: Partial<Settings>): Settings {
   } catch {
     // Storage disabled (private browsing...) : the settings just won't survive a reload
   }
+  // Open screens (the home scene, tile press) re-read the settings without a reload
+  if (typeof window !== "undefined") window.dispatchEvent(new Event("settings-change"));
   return next;
 }
 
