@@ -1,10 +1,16 @@
 import clsx from "clsx";
 import { Trophy } from "lucide-react";
+import { lazy, Suspense, useState } from "react";
 
 import { levelAfter, characterFor, type Character } from "../characters";
 import { useT } from "../i18n";
+import { loadSettings } from "../lib/settings";
 import type { Color, EngineLevel, Role, RoomState } from "../protocol/messages";
 import { useStore } from "../store";
+import { shouldCelebrate } from "../three/celebrate";
+import { supportsWebGL } from "../three/supportsWebGL";
+
+const VictoryScene = lazy(() => import("../three/VictoryScene"));
 
 const FOCUS_ON_BLUE = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ground";
 
@@ -25,6 +31,10 @@ export function EndResult({
   const reason = t(`reason.${result.reason}`);
   const winnerTitle = result.winner ? t(result.winner === "white" ? "result.whiteWins" : "result.blackWins") : null;
   const won = role !== "spectator" && result.winner === role;
+  // Decided once per mount; supportsWebGL() opens a real GL context, so only probe it on a win
+  const [celebrate, setCelebrate] = useState(() =>
+    shouldCelebrate(result, role, loadSettings(), won && supportsWebGL()),
+  );
 
   let headline = winnerTitle ?? t("result.draw");
   if (role !== "spectator") {
@@ -34,6 +44,11 @@ export function EndResult({
 
   return (
     <div className="flex flex-col gap-2 lg:gap-3">
+      {celebrate && (
+        <Suspense fallback={null}>
+          <VictoryScene onDone={() => setCelebrate(false)} />
+        </Suspense>
+      )}
       <div className="flex items-center gap-3">
         {/* Trophy only on a win */}
         {won && <Trophy aria-hidden="true" className="size-9 shrink-0 text-mark lg:size-12" />}
