@@ -1,3 +1,5 @@
+import type { Page } from "@playwright/test";
+
 import { expect, test } from "./fixtures";
 
 test.describe("Playing a game", () => {
@@ -81,6 +83,31 @@ test.describe("Playing a game", () => {
 
     await expect.poll(() => white.game.sanMoves()).toEqual(["e4", "e5"]);
     await expect.poll(() => black.game.sanMoves()).toEqual(["e4", "e5"]);
+  });
+
+  test("the opponent's move glides, then settles", async ({ startGame }) => {
+    const { white, black } = await startGame();
+    const glides = await countGlides(black.game.page);
+
+    await white.game.play("e2e4");
+    const piece = black.game.square("e4").locator('[data-piece="wP"]');
+    await expect(piece).toBeVisible();
+    expect(await glides()).toBe(1);
+    await expect.poll(() => black.game.page.evaluate("document.getAnimations().length")).toBe(0);
+    await expect(piece).toHaveCSS("transform", "none");
+  });
+
+  test.describe("with reduced motion", () => {
+    test.use({ reducedMotion: "reduce" });
+
+    test("moves do not glide", async ({ startGame }) => {
+      const { white, black } = await startGame();
+      const glides = await countGlides(black.game.page);
+
+      await white.game.play("e2e4");
+      await expect(black.game.square("e4").locator('[data-piece="wP"]')).toBeVisible();
+      expect(await glides()).toBe(0);
+    });
   });
 
   test("ignores illegal moves and moves out of turn", async ({ startGame }) => {
@@ -207,3 +234,19 @@ test.describe("Playing a game", () => {
     await expect(white.game.square("e5").locator("[data-piece]")).toHaveCount(1);
   });
 });
+
+/**
+ * Count the Web Animations started on the page from now on.
+ */
+async function countGlides(page: Page): Promise<() => Promise<number>> {
+  // Runs in the browser (strings: the e2e code has no DOM types)
+  await page.evaluate(`
+    window.glides = 0;
+    const animate = Element.prototype.animate;
+    Element.prototype.animate = function (...args) {
+      window.glides++;
+      return animate.apply(this, args);
+    };
+  `);
+  return () => page.evaluate<number>("window.glides");
+}

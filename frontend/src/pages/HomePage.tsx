@@ -61,7 +61,7 @@ export function HomePage() {
                   aria-checked={checked}
                   onClick={() => pickLevel(value)}
                   className={clsx(
-                    "flex h-26 flex-col justify-between p-2.5 text-left ring-2 ring-ink ring-inset lg:h-32 lg:p-3",
+                    "flex h-26 flex-col justify-between p-2.5 text-left ring-2 ring-ink ring-inset transition-transform duration-100 active:scale-[0.96] motion-reduce:transition-none motion-reduce:active:scale-100 lg:h-32 lg:p-3",
                     checked ? "bg-ink text-ground" : "hover:bg-ink/5 active:bg-ink/10",
                     FOCUS,
                   )}

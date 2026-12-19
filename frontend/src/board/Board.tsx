@@ -1,8 +1,9 @@
 import clsx from "clsx";
-import { useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent } from "react";
+import { useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent } from "react";
 
 import { useT } from "../i18n";
 import { groupLegalMoves, isPromotion } from "../lib/game";
+import { loadSettings, reducedMotion } from "../lib/settings";
 import type { Color } from "../protocol/messages";
 import { Piece, type PieceCode } from "./Piece";
 import { PromotionDialog } from "./PromotionDialog";
@@ -20,6 +21,7 @@ interface BoardProps {
 
 const FILES = "abcdefgh";
 const DRAG_THRESHOLD = 4; // px before a press becomes a drag
+const GLIDE = { duration: 180, easing: "cubic-bezier(0.33, 1, 0.68, 1)" }; // power2.out
 
 interface Drag {
   from: string;
@@ -37,6 +39,8 @@ export function Board({ fen, orientation, legalMoves, lastMove, check, interacti
   const grid = useRef<HTMLDivElement>(null);
   const press = useRef<{ from: string; x: number; y: number } | null>(null);
   const dragged = useRef(false); // Swallows the click that follows a drop
+  const dropped = useRef<string | null>(null); // Move placed by hand: it is already there, no glide
+  const shown = useRef({ fen, orientation });
 
   // Selection and promotion belong to a position: they are forgotten as soon as the position changes
   const [selection, setSelection] = useState<{ fen: string; square: string } | null>(null);
@@ -52,6 +56,42 @@ export function Board({ fen, orientation, legalMoves, lastMove, check, interacti
     [interactive, legalMoves],
   );
   const pieces = useMemo(() => piecesFromFen(fen), [fen]);
+  const from = lastMove?.from;
+  const to = lastMove?.to;
+  useLayoutEffect(() => {
+    const before = shown.current;
+    shown.current = { fen, orientation };
+    if (before.fen === fen) {
+      return;
+    }
+    const byHand = dropped.current === `${from}${to}`;
+    dropped.current = null;
+    if (before.orientation !== orientation || !from || !to || byHand) {
+      return;
+    }
+    const old = piecesFromFen(before.fen);
+    const now = piecesFromFen(fen);
+    const moved = now.get(to);
+    // Only a one-move step forward (castling, en passant, promotion included): a history jump or a step back snaps
+    const changed = [...new Set([...old.keys(), ...now.keys()])].filter((sq) => old.get(sq) !== now.get(sq));
+    if (!moved || now.has(from) || old.get(from)?.[0] !== moved[0] || changed.length > 4) {
+      return;
+    }
+    if (reducedMotion(loadSettings())) {
+      return;
+    }
+    const start = grid.current?.querySelector(`[data-square="${from}"]`)?.getBoundingClientRect();
+    const end = grid.current?.querySelector(`[data-square="${to}"]`);
+    const piece = end?.querySelector<HTMLElement>("[data-piece]");
+    if (!start || !end || !piece) {
+      return;
+    }
+    const rect = end.getBoundingClientRect();
+    const offset = `translate(${start.left - rect.left}px, ${start.top - rect.top}px)`;
+    // z-index keeps the piece above the squares it crosses; both reset when the animation ends
+    piece.animate([{ transform: offset, zIndex: 20 }, { transform: "none", zIndex: 20 }], GLIDE);
+  }, [fen, orientation, from, to]);
+
   const targets = selected ? (moves.get(selected) ?? new Set<string>()) : new Set<string>();
 
   const tryMove = (from: string, to: string): boolean => {
@@ -119,9 +159,9 @@ export function Board({ fen, orientation, legalMoves, lastMove, check, interacti
 
   const onPointerUp = (event: PointerEvent) => {
     if (drag) {
-      const to = squareAt(event.clientX, event.clientY);
-      if (to && to !== drag.from) {
-        tryMove(drag.from, to);
+      const target = squareAt(event.clientX, event.clientY);
+      if (target && target !== drag.from && tryMove(drag.from, target)) {
+        dropped.current = `${drag.from}${target}`;
       }
       dragged.current = true;
     }
