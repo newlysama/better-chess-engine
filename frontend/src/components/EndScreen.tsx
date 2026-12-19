@@ -1,5 +1,4 @@
 import clsx from "clsx";
-import { Trophy } from "lucide-react";
 import { lazy, Suspense, useState } from "react";
 
 import { levelAfter, characterFor, type Character } from "../characters";
@@ -9,6 +8,7 @@ import type { Color, EngineLevel, Role, RoomState } from "../protocol/messages";
 import { useStore } from "../store";
 import { shouldCelebrate } from "../three/celebrate";
 import { supportsWebGL } from "../three/supportsWebGL";
+import { Shape } from "./Shape";
 
 const VictoryScene = lazy(() => import("../three/VictoryScene"));
 
@@ -50,8 +50,8 @@ export function EndResult({
         </Suspense>
       )}
       <div className="flex items-center gap-3">
-        {/* Trophy only on a win */}
-        {won && <Trophy aria-hidden="true" className="size-9 shrink-0 text-mark lg:size-12" />}
+        {/* The yellow mark only on a win */}
+        {won && <Shape kind="triangle" size={36} className="size-9 shrink-0 text-mark lg:size-12" />}
         <h1
           data-testid="result-headline"
           className="text-[40px] leading-[1.02] font-extrabold tracking-[-0.01em] text-balance lg:text-6xl"

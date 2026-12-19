@@ -19,29 +19,15 @@ export function InvitePanel({ code, color, status }: { code: string; color: Colo
   const t = useT();
   const leaveRoom = useStore((state) => state.leaveRoom);
   const link = invitationLink(code, false);
-  const [copy, setCopy] = useState<"idle" | "copied" | "failed">("idle");
   const canShare = typeof navigator.share === "function";
-
-  const copyLink = async () => {
-    try {
-      await navigator.clipboard.writeText(link);
-      setCopy("copied");
-      setTimeout(() => setCopy((current) => (current === "copied" ? "idle" : current)), 2000);
-    } catch {
-      // Insecure context or denied permission: say so, the code stays selectable
-      setCopy("failed");
-    }
-  };
 
   const share = () => {
     // A dismissed share sheet rejects: nothing to report
     navigator.share({ text: t("invite.shareText", { link }) }).catch(() => {});
   };
 
-  const bar = "flex w-full items-center justify-center text-center";
-
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-4 pt-1 pb-4 short:gap-3 lg:grid lg:grid-cols-[minmax(0,32rem)_minmax(0,24rem)] lg:content-center lg:justify-center lg:gap-x-16 lg:py-10">
+    <div className="flex min-h-0 flex-1 flex-col gap-4 pt-1 pb-4 short:gap-3 lg:grid lg:grid-cols-[minmax(0,40rem)_minmax(0,24rem)] lg:content-center lg:justify-center lg:gap-x-16 lg:py-10">
       <span data-testid="status" className="sr-only">
         {status}
       </span>
@@ -64,7 +50,7 @@ export function InvitePanel({ code, color, status }: { code: string; color: Colo
             <span
               key={index}
               className={clsx(
-                "flex h-24 items-center justify-center text-[56px] leading-none font-extrabold short:h-16 short:text-[40px] lg:aspect-square lg:h-auto lg:text-8xl",
+                "flex h-24 items-center justify-center text-[56px] leading-none font-extrabold short:h-16 short:text-[40px] lg:aspect-square lg:h-auto lg:text-[9rem]",
                 TILES[index % TILES.length],
               )}
             >
@@ -83,32 +69,23 @@ export function InvitePanel({ code, color, status }: { code: string; color: Colo
           <button
             type="button"
             onClick={share}
-            className={clsx(bar, "h-14 bg-act text-[19px] font-bold text-ground hover:bg-[#c2221b] short:h-12", FOCUS)}
+            className={clsx(
+              "flex w-full items-center justify-center text-center h-14 bg-act text-[19px] font-bold text-ground hover:bg-[#c2221b] short:h-12",
+              FOCUS,
+            )}
           >
             {t("invite.share")}
           </button>
         )}
-        <button
-          type="button"
-          onClick={copyLink}
-          className={clsx(
-            bar,
+        <CopyLinkButton
+          link={link}
+          label={t("invite.copyLink")}
+          className={
             canShare
               ? "h-12 text-base font-medium ring-2 ring-ink ring-inset hover:bg-ink/5 active:bg-ink/10"
-              : "h-14 bg-act text-[19px] font-bold text-ground hover:bg-[#c2221b] short:h-12",
-            FOCUS,
-          )}
-        >
-          {copy === "copied" ? t("invite.copied") : t("invite.copyLink")}
-        </button>
-        <p role="status" className="sr-only">
-          {copy === "copied" ? t("invite.copied") : ""}
-        </p>
-        {copy === "failed" && (
-          <p role="alert" className="text-[15px] leading-5 font-medium text-act">
-            {t("invite.copyFailed")}
-          </p>
-        )}
+              : "h-14 bg-act text-[19px] font-bold text-ground hover:bg-[#c2221b] short:h-12"
+          }
+        />
 
         <div className="flex items-center gap-4">
           <QrCode link={link} label={t("invite.qr")} />
@@ -121,6 +98,45 @@ export function InvitePanel({ code, color, status }: { code: string; color: Colo
         </p>
       </div>
     </div>
+  );
+}
+
+/**
+ * Full-width button that copies a link, with its feedback: "Copied" in place, or an alert when the copy fails.
+ */
+export function CopyLinkButton({ link, label, className }: { link: string; label: string; className: string }) {
+  const t = useT();
+  const [copy, setCopy] = useState<"idle" | "copied" | "failed">("idle");
+
+  const copyLink = async () => {
+    try {
+      await navigator.clipboard.writeText(link);
+      setCopy("copied");
+      setTimeout(() => setCopy((current) => (current === "copied" ? "idle" : current)), 2000);
+    } catch {
+      // Insecure context or denied permission: say so, the code stays selectable
+      setCopy("failed");
+    }
+  };
+
+  return (
+    <>
+      <button
+        type="button"
+        onClick={copyLink}
+        className={clsx("flex w-full items-center justify-center text-center", className, FOCUS)}
+      >
+        {copy === "copied" ? t("invite.copied") : label}
+      </button>
+      <p role="status" className="sr-only">
+        {copy === "copied" ? t("invite.copied") : ""}
+      </p>
+      {copy === "failed" && (
+        <p role="alert" className="text-[15px] leading-5 font-medium text-act">
+          {t("invite.copyFailed")}
+        </p>
+      )}
+    </>
   );
 }
 

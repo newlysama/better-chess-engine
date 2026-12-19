@@ -83,6 +83,7 @@ export function GameActions({ room, color, onFlip }: { room: RoomState; color: C
             {t("draw.decline")}
           </button>
         </div>
+        <p className="text-sm">{t("draw.moveDeclines")}</p>
       </div>
     );
   }

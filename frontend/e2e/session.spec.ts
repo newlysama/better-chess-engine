@@ -44,12 +44,38 @@ test.describe("Sessions and links", () => {
       await carol.game.expectStatus("White to move");
       await expect(carol.game.page.getByText("You are watching this game")).toBeVisible();
       await expect(carol.game.page.getByText("disconnected")).toBeVisible();
+      await expect(carol.game.button("Copy spectator link")).toBeVisible();
       const fits = await carol.game.page.evaluate(
         // Runs in the browser : the e2e tsconfig has no DOM types
         "document.scrollingElement.scrollHeight <= window.innerHeight + 1",
       );
       expect(fits, `spectator at ${viewport.width}×${viewport.height}`).toBe(true);
     }
+  });
+
+  test("the board takes no move while offline", async ({ newPlayer }) => {
+    const { home, game } = await newPlayer("alice");
+    // Sockets go through the route: the test cuts them, and refuses the reconnections
+    let offline = false;
+    const sockets: { close: () => Promise<void> }[] = [];
+    await game.page.routeWebSocket(/\/ws$/, (ws) => {
+      if (offline) {
+        void ws.close();
+        return;
+      }
+      ws.connectToServer();
+      sockets.push(ws);
+    });
+    await game.page.reload();
+    await home.playEngine("Easy", "White");
+    await game.expectStatus("Your turn");
+
+    offline = true;
+    await Promise.all(sockets.map((ws) => ws.close()));
+    await expect(game.page.getByText("Connection lost, reconnecting…")).toBeVisible();
+    await game.play("e2e4");
+    await expect(game.square("e4")).toHaveAttribute("aria-label", "e4");
+    await expect(game.page.locator("[data-board]").locator("..")).toHaveCSS("opacity", "0.55");
   });
 
   test("hands the session over to another tab, and takes it back", async ({ startGame }) => {

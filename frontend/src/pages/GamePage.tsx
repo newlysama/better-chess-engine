@@ -7,11 +7,12 @@ import { Board } from "../board/Board";
 import { characterFor, reactionKey, type ReactionEvent } from "../characters";
 import { EndActions, EndResult } from "../components/EndScreen";
 import { FlipButton, GameActions, RowButton } from "../components/GameActions";
-import { InvitePanel } from "../components/InvitePanel";
+import { CopyLinkButton, InvitePanel } from "../components/InvitePanel";
 import { MoveList } from "../components/MoveList";
 import { PlayerBar } from "../components/PlayerBar";
 import { useT, type MessageKey } from "../i18n";
 import { computeMaterial, findKing, replayGame, splitUci, type PlayedMove } from "../lib/game";
+import { invitationLink } from "../lib/route";
 import { play as playSound, soundFor } from "../lib/sound";
 import type { Color, Role, RoomState } from "../protocol/messages";
 import { useStore } from "../store";
@@ -44,6 +45,7 @@ function Game({ room, role }: { room: RoomState; role: Role }) {
   const play = useStore((state) => state.play);
   const leaveRoom = useStore((state) => state.leaveRoom);
   const errorCount = useStore((state) => state.errorCount);
+  const connection = useStore((state) => state.status);
 
   const myColor: Color | null = role === "spectator" ? null : role;
   const [flipped, setFlipped] = useState(false);
@@ -127,7 +129,13 @@ function Game({ room, role }: { room: RoomState; role: Role }) {
   const sideToMove: Color = fen.split(" ")[1] === "b" ? "black" : "white";
   const checkSquare = inCheck ? findKing(fen, sideToMove) : null;
 
-  const movable = live && !pending && room.phase === "playing" && myColor !== null && room.sideToMove === myColor;
+  const movable =
+    live &&
+    !pending &&
+    room.phase === "playing" &&
+    myColor !== null &&
+    room.sideToMove === myColor &&
+    connection === "open";
 
   const material = computeMaterial(fen);
   const bottom = orientation;
@@ -185,11 +193,20 @@ function Game({ room, role }: { room: RoomState; role: Role }) {
     actions = <GameActions room={room} color={myColor} onFlip={() => setFlipped(!flipped)} />;
   } else {
     actions = (
-      <div className="flex gap-2 lg:gap-3">
-        <RowButton className="flex-1" title={t("game.leaveTitle")} onClick={leaveRoom}>
-          {t("game.leave")}
-        </RowButton>
-        <FlipButton onFlip={() => setFlipped(!flipped)} />
+      <div className="flex flex-col gap-2 lg:gap-3">
+        {role === "spectator" && (
+          <CopyLinkButton
+            link={invitationLink(room.code, true)}
+            label={t("game.copySpectatorLink")}
+            className="h-12 text-[15px] font-medium ring-2 ring-ink ring-inset hover:bg-ink/5 active:bg-ink/10 lg:h-13 lg:text-base"
+          />
+        )}
+        <div className="flex gap-2 lg:gap-3">
+          <RowButton className="flex-1" title={t("game.leaveTitle")} onClick={leaveRoom}>
+            {t("game.leave")}
+          </RowButton>
+          <FlipButton onFlip={() => setFlipped(!flipped)} />
+        </div>
       </div>
     );
   }
@@ -229,6 +246,8 @@ function Game({ room, role }: { room: RoomState; role: Role }) {
             "w-[min(100cqw,100cqh-var(--below))] shrink-0 self-center",
             "lg:col-start-1 lg:row-span-5 lg:row-start-1 lg:w-[min(744px,100cqh,100cqw-21rem)] lg:self-start",
             result && "ring-2 ring-ground",
+            // Offline: the board stays readable but shows it takes no move
+            connection !== "open" && "opacity-55",
           )}
         >
           <Board
