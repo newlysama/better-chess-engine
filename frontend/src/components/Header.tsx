@@ -31,7 +31,7 @@ export function Header() {
         >
           <span aria-hidden="true" className="size-4 bg-act" />
           <span aria-hidden="true" className="size-4 rounded-full bg-end" />
-          {t("app.name")}
+          <span translate="no">{t("app.name")}</span>
         </button>
         <span className="ml-auto max-w-32 truncate text-[15px] md:max-w-60">
           {name ? displayName(name, t) : t("player.anonymous")}

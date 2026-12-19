@@ -73,7 +73,9 @@ export function HomePage() {
                     <span className="text-[13px]">{t(`level.${value}`)}</span>
                   </span>
                   <span>
-                    <span className="block text-base font-bold">{c.name}</span>
+                    <span translate="no" className="block text-base font-bold">
+                      {c.name}
+                    </span>
                     <span className="block text-[13px] leading-tight">{t(c.tagKey)}</span>
                   </span>
                 </button>

@@ -45,7 +45,7 @@ export function InvitePanel({ code, color, status }: { code: string; color: Colo
         </button>
         <p className="text-[15px] lg:text-[17px]">{t("invite.sendCode")}</p>
         {/* Text content is the code itself: tiles are spans, selected as a whole */}
-        <div data-testid="room-code" className="grid grid-cols-3 gap-1 select-all">
+        <div data-testid="room-code" translate="no" className="grid grid-cols-3 gap-1 select-all">
           {[...code].map((char, index) => (
             <span
               key={index}

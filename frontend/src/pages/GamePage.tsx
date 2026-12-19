@@ -287,7 +287,7 @@ function Game({ room, role }: { room: RoomState; role: Role }) {
             </span>
             <span className="flex gap-1">
               <span>{t("game.code")}</span>
-              <span data-testid="room-code" className="font-bold tracking-[0.12em] tabular-nums">
+              <span data-testid="room-code" translate="no" className="font-bold tracking-[0.12em] tabular-nums">
                 {room.code}
               </span>
             </span>
