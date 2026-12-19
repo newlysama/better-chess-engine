@@ -1,7 +1,7 @@
 import { Chess } from "chess.js";
 import clsx from "clsx";
 import { Eye, X } from "lucide-react";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { Board } from "../board/Board";
 import { characterFor, reactionKey, type ReactionEvent } from "../characters";
@@ -12,6 +12,7 @@ import { MoveList } from "../components/MoveList";
 import { PlayerBar } from "../components/PlayerBar";
 import { useT, type MessageKey } from "../i18n";
 import { computeMaterial, findKing, replayGame, splitUci, type PlayedMove } from "../lib/game";
+import { play as playSound, soundFor } from "../lib/sound";
 import type { Color, Role, RoomState } from "../protocol/messages";
 import { useStore } from "../store";
 
@@ -81,6 +82,14 @@ function Game({ room, role }: { room: RoomState; role: Role }) {
     }
     play(uci);
   };
+
+  // A sound for each new server state
+  const previous = useRef(room);
+  useEffect(() => {
+    const kind = soundFor(previous.current, room);
+    previous.current = room;
+    if (kind) playSound(kind);
+  }, [room]);
 
   // Keyboard : browse the moves
   useEffect(() => {
