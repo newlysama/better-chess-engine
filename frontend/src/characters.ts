@@ -5,7 +5,14 @@ export type CharacterId = "pepin" | "gambit" | "zug";
 export type ShapeKind = "triangle" | "square" | "circle";
 export type ReactionEvent = "start" | "capture" | "check" | "engineWins" | "playerWins" | "draw";
 
-export const REACTION_EVENTS: readonly ReactionEvent[] = ["start", "capture", "check", "engineWins", "playerWins", "draw"];
+export const REACTION_EVENTS: readonly ReactionEvent[] = [
+  "start",
+  "capture",
+  "check",
+  "engineWins",
+  "playerWins",
+  "draw",
+];
 
 export interface Character {
   id: CharacterId;

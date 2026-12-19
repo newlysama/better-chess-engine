@@ -20,8 +20,14 @@ export function soundFor(prev: RoomState, next: RoomState): SoundKind | null {
 const NOTES: Record<SoundKind, [number, number][]> = {
   move: [[520, 0.05]],
   capture: [[330, 0.08]],
-  check: [[880, 0.05], [660, 0.05]],
-  end: [[440, 0.055], [330, 0.055]],
+  check: [
+    [880, 0.05],
+    [660, 0.05],
+  ],
+  end: [
+    [440, 0.055],
+    [330, 0.055],
+  ],
 };
 
 let context: AudioContext | null = null;
