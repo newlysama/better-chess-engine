@@ -29,6 +29,13 @@ body {
   @apply min-h-dvh bg-ground text-ink antialiased;
 }
 
+@layer base {
+  /* Tailwind 4 leaves buttons on the default cursor. Board squares set their own (grab, target). */
+  button:not(:disabled, [data-square]) {
+    cursor: pointer;
+  }
+}
+
 ::selection {
   @apply bg-mark/50 text-ink;
 }
