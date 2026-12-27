@@ -108,7 +108,7 @@ components:
 
 Chess as a Bauhaus object: an off-white ground, ink, three primary colours, and three shapes (triangle, square, circle). Each block of a screen carries one idea. Colour is a signal with one job each: red acts, blue ends, yellow marks. The board comes first on every screen, and every screen fits the viewport with no page scroll.
 
-The register is playful, a game and not a tool. Delight lives in the game itself: the piece glide, the tile press, short sound blips, the three geometric characters and their lines. 3D and motion are optional extras, loaded late, and they turn off for reduced motion, weak devices, and no WebGL. The direction refuses the category default: no dark UI, no wood or green board, no card grid of options.
+The register is playful, a game and not a tool. Delight lives in the game itself: the piece glide, the tile press, short sound blips, the three geometric characters and their lines. 3D and motion are optional extras, loaded late, and they turn off for reduced motion, weak devices, software rendering, and no WebGL. The direction refuses the category default: no dark UI, no wood or green board, no card grid of options.
 
 **Key Characteristics:**
 - Off-white ground, ink text, flat colour fields, no gradients.
@@ -237,8 +237,8 @@ Native `<dialog>`: ground fill, 2px ink ring, title 24px 700, 44px close button,
 ### Motion
 - **Piece glide:** the moved piece animates from its origin square with WAAPI, 180ms, `cubic-bezier(0.33, 1, 0.68, 1)`, z-index 20. Only for a one-move step forward (castling, en passant, promotion included). A drag-drop, history jump, step back or flip snaps.
 - **Tile press:** `active:scale-[0.96]`, 100ms.
-- **Home 3D scene** (`three/HomeScene.tsx`, lazy chunk): a still poster `/home-board.webp` is the LCP image. On idle (2s timeout) the page tests `navigator.hardwareConcurrency >= 4`, then WebGL. With motion allowed and a capable device the scene mounts, stays at opacity 0 until its first frame, then swaps with the poster in one commit: a hard cut, never a crossfade. The scene sways ±10° over 40s, pauses when hidden or off screen, adds light pointer parallax on a fine pointer only, and renders at most 2× DPR.
-- **Victory scene** (`three/VictoryScene.tsx`, lazy): only for the winning player, with motion allowed and WebGL present. 26 flat triangles, squares and circles in red, yellow, ink and ground fall over the blue field, bounce once, and leave within 1.5s. `aria-hidden`, no pointer events, GL context released at the end.
+- **Home 3D scene** (`three/HomeScene.tsx`, lazy chunk): a still poster `/home-board.webp` is the LCP image. On idle (2s timeout) the page tests `navigator.hardwareConcurrency >= 4`, then WebGL on a real GPU (software rendering keeps the poster). With motion allowed and a capable device the scene mounts, stays at opacity 0 until its first frame, then swaps with the poster in one commit: a hard cut, never a crossfade. The scene sways ±10° over 40s, pauses when hidden or off screen, adds light pointer parallax on a fine pointer only, and renders at most 2× DPR.
+- **Victory scene** (`three/VictoryScene.tsx`, lazy): only for the winning player, with motion allowed and WebGL on a real GPU. 26 flat triangles, squares and circles in red, yellow, ink and ground fall over the blue field, bounce once, and leave within 1.5s. `aria-hidden`, no pointer events, GL context released at the end.
 - **Motion gates:** `reducedMotion()` is true for the OS `prefers-reduced-motion: reduce` or the site setting "Motion: Off". Every animation checks it. Saving settings dispatches a `settings-change` window event; open screens (home scene, tile press) re-read it without a reload. No Lenis, no smooth scroll, no GSAP.
 
 ### Sound

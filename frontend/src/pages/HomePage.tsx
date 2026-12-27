@@ -132,7 +132,7 @@ function useStill() {
 
 /**
  * The home board: a still poster first (the LCP image), then the Three.js scene once the page is idle.
- * No scene at all without WebGL, on a weak device, or with reduced motion: the poster stays.
+ * No scene at all without WebGL on a real GPU, on a weak device, or with reduced motion: the poster stays.
  */
 function BoardPanel() {
   const still = useStill();
