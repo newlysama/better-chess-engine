@@ -161,28 +161,6 @@ export function pieceColorAt(fen: string, square: string): Color | null {
 }
 
 /**
- * Human readable end of game.
- */
-export function describeResult(winner: Color | null, reason: string): { title: string; detail: string } {
-  const reasons: Record<string, string> = {
-    checkmate: "Checkmate",
-    resignation: "Resignation",
-    stalemate: "Stalemate",
-    insufficient_material: "Insufficient material",
-    fivefold_repetition: "Fivefold repetition",
-    seventy_five_moves: "75-move rule",
-    threefold_repetition: "Threefold repetition",
-    fifty_moves: "50-move rule",
-    agreement: "By agreement",
-  };
-
-  if (winner) {
-    return { title: `${winner === "white" ? "White" : "Black"} wins`, detail: reasons[reason] ?? reason };
-  }
-  return { title: "Draw", detail: reasons[reason] ?? reason };
-}
-
-/**
  * Pair the moves by full move : [[white, black], ...], starting with black if the start position says so.
  */
 export function pairMoves<T>(moves: readonly T[], startFen: string): { number: number; white?: T; black?: T }[] {

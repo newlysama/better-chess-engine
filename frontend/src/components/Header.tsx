@@ -1,10 +1,14 @@
+import { displayName, useT } from "../i18n";
 import { useStore } from "../store";
+import { SettingsDialog } from "./SettingsDialog";
 
 export function Header() {
+  const t = useT();
   const navigate = useStore((state) => state.navigate);
   const room = useStore((state) => state.room);
   const leaveRoom = useStore((state) => state.leaveRoom);
   const route = useStore((state) => state.route);
+  const name = useStore((state) => state.name);
 
   const goHome = () => {
     // A running game stays open : the player can come back with the back button
@@ -16,33 +20,24 @@ export function Header() {
   };
 
   return (
-    <header className="mx-auto flex w-full max-w-6xl items-center justify-between px-4 py-4 sm:px-6">
-      <button type="button" onClick={goHome} className="group flex items-center gap-2.5">
-        <img src="/favicon.svg" alt="" className="h-8 w-8 transition-transform group-hover:rotate-12" />
-        <span className="text-lg font-semibold tracking-tight">
-          Better <span className="text-amber-400">Chess</span>
+    <header className="md:border-b-2 md:border-ink">
+      <div
+        className={`mx-auto flex w-full ${route.page === "game" ? "max-w-7xl" : "max-w-6xl"} items-center gap-4 px-4 pt-5 pb-3 md:h-18 md:px-10 md:py-0`}
+      >
+        <button
+          type="button"
+          onClick={goHome}
+          className="flex items-center gap-2 text-2xl font-extrabold tracking-[-0.01em] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ink"
+        >
+          <span aria-hidden="true" className="size-4 bg-act" />
+          <span aria-hidden="true" className="size-4 rounded-full bg-end" />
+          <span translate="no">{t("app.name")}</span>
+        </button>
+        <span className="ml-auto max-w-32 truncate text-[15px] md:max-w-60">
+          {name ? displayName(name, t) : t("player.anonymous")}
         </span>
-      </button>
-      <ConnectionDot />
+        <SettingsDialog />
+      </div>
     </header>
-  );
-}
-
-function ConnectionDot() {
-  const status = useStore((state) => state.status);
-  const welcomed = useStore((state) => state.welcomed);
-  const name = useStore((state) => state.name);
-
-  const online = status === "open" && welcomed;
-  return (
-    <div className="flex items-center gap-2 text-sm text-stone-400">
-      <span className="relative flex h-2.5 w-2.5">
-        {online && <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400/60" />}
-        <span
-          className={`relative inline-flex h-2.5 w-2.5 rounded-full ${online ? "bg-emerald-400" : "bg-stone-600"}`}
-        />
-      </span>
-      <span className="max-w-40 truncate">{online ? name || "Anonymous" : "Offline"}</span>
-    </div>
   );
 }
