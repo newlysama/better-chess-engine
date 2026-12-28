@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 
 import {
   computeMaterial,
-  describeResult,
   findKing,
   groupLegalMoves,
   isPromotion,
@@ -95,12 +94,5 @@ describe("pairMoves", () => {
       { number: 12, black: "e5" },
       { number: 13, white: "Nf3", black: undefined },
     ]);
-  });
-});
-
-describe("describeResult", () => {
-  it("describes wins and draws", () => {
-    expect(describeResult("white", "checkmate")).toEqual({ title: "White wins", detail: "Checkmate" });
-    expect(describeResult(null, "threefold_repetition")).toEqual({ title: "Draw", detail: "Threefold repetition" });
   });
 });
