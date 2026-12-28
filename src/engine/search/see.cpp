@@ -12,8 +12,7 @@
 #include <algorithm>
 #include <array>
 
-#include "engine/board/magic_const.h"
-#include "engine/board/mask.h"
+#include "engine/board/attacks.h"
 
 namespace engine::search
 {
@@ -22,27 +21,6 @@ namespace engine::search
 
     namespace
     {
-        /**
-         * @brief Squares a rook attacks from a square, given the occupancy.
-         */
-        inline Bitboard rookAttacks(int square, Bitboard occupancy) noexcept
-        {
-            const Bitboard relevant = occupancy & board::ROOK_RELEVANT_MASKS[square];
-            const uint64_t index = (relevant.m_data * board::rookMagics[square].m_data) >> board::rookShifts[square];
-            return board::ROOK_ATTACKS_TABLE[square][index];
-        }
-
-        /**
-         * @brief Squares a bishop attacks from a square, given the occupancy.
-         */
-        inline Bitboard bishopAttacks(int square, Bitboard occupancy) noexcept
-        {
-            const Bitboard relevant = occupancy & board::BISHOP_RELEVANT_MASKS[square];
-            const uint64_t index =
-                (relevant.m_data * board::bishopMagics[square].m_data) >> board::bishopShifts[square];
-            return board::BISHOP_ATTACKS_TABLE[square][index];
-        }
-
         /**
          * @brief Pieces of both sides attacking a square, among the given occupancy (sliders see through the
          * pieces already removed from it : x-rays).
@@ -62,7 +40,8 @@ namespace engine::search
                 (board::PAWN_CAPTURES_MASKS[WHITE][square] & pieces[BLACK][PAWN]) |
                 (board::KNIGHT_ATTACKS_MASKS[square] & (pieces[WHITE][KNIGHT] | pieces[BLACK][KNIGHT])) |
                 (board::KING_ATTACKS_MASKS[square] & (pieces[WHITE][KING] | pieces[BLACK][KING])) |
-                (bishopAttacks(square, occupancy) & diagonal) | (rookAttacks(square, occupancy) & straight);
+                (board::bishopAttacks(square, occupancy) & diagonal) |
+                (board::rookAttacks(square, occupancy) & straight);
 
             return attackers & occupancy;
         }
