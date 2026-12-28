@@ -66,7 +66,9 @@ Moves can be converted to and from **UCI** notation (`e2e4`, `e7e8q`), with expl
 
 ### 🤖 Evaluation and search
 The engine can find the best move of a position (`src/engine/search/`), the first building block of the AI:
-- **Evaluation** (`evaluate`): material and piece-square tables (PeSTO), with middle game and end game values blended according to the material left (tapered evaluation)
+- **Evaluation** (`evaluate`): material and piece-square tables (PeSTO), with middle game and end game values blended according to the material left (tapered evaluation), plus:
+  - **pieces**: bishop pair, rooks on open and semi-open files, mobility (squares a piece can go to, not counting the ones attacked by enemy pawns)
+  - **king safety**: pawn shield in front of the castled king, and a danger growing with the square of the attacks on the squares around the king (from two attackers)
 - **Search** (`Searcher`): negamax with alpha-beta pruning (principal variation search), iterative deepening with aspiration windows, quiescence search on captures and promotions (with delta pruning), check extension
 - **Selectivity**: null move pruning, late move reductions, reverse futility and futility pruning: unpromising moves are searched shallower, or not at all, to search the others deeper
 - **Move ordering**: transposition table move, captures by MVV-LVA, promotions, killer moves, history heuristic; captures losing material, by static exchange evaluation (SEE), come last and are skipped in the quiescence search
@@ -124,7 +126,7 @@ Engine tests (GoogleTest, `test_engine`) cover:
 - FEN parsing (`test_fen_constructor.cpp`) and export (`test_fen_export.cpp`)
 - Make/unmake symmetry through the search stack (`test_make_unmake.cpp`)
 - Incremental Zobrist hash, checked against the hash computed from scratch at every node of perft trees, null moves included (`test_hash.cpp`)
-- Evaluation: balance, symmetry between a position and its mirror, material (`test_evaluation.cpp`)
+- Evaluation: balance, symmetry between a position and its mirror, material, bishop pair, rooks on open files, mobility, king attacks and pawn shield (`test_evaluation.cpp`)
 - Search: mates in 1 and 2, tactics, draws by insufficient material and repetition, legal principal variations, depth, time and nodes limits, stop from another thread (`test_search.cpp`)
 - Static exchange evaluation: winning, losing and equal captures, x-rays, the king recapturing last, en passant (`test_see.cpp`)
 - The engine as a player: levels, chosen moves (`test_engine_player.cpp`)
