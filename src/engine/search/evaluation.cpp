@@ -4,13 +4,18 @@
  * @copyright Copyright 2025 Better Chess Engine
  * @par       This project is released under the MIT License
  *
- * @brief Static evaluation implementation (PeSTO piece-square tables).
+ * @brief Static evaluation implementation : material and piece-square tables (PeSTO), pieces (bishop pair, rooks
+ * on open files, mobility) and king safety.
  */
 
 #include "engine/search/evaluation.h"
 
+#include <algorithm>
 #include <array>
 #include <bit>
+
+#include "engine/board/attacks.h"
+#include "engine/board/mask.h"
 
 namespace engine::search
 {
@@ -26,6 +31,81 @@ namespace engine::search
         // Weight of each piece in the game phase : 24 with every piece on the board, 0 with only pawns and kings
         constexpr std::array<int, Piece::N_PIECES> PHASE_WEIGHT = {0, 1, 1, 2, 4, 0};
         constexpr int MAX_PHASE = 24;
+
+        /**
+         * @struct Score
+         * @brief A middle game and an end game value, blended by the game phase at the end.
+         */
+        struct Score
+        {
+            int mg = 0;
+            int eg = 0;
+
+            constexpr Score& operator+=(const Score& other) noexcept
+            {
+                mg += other.mg;
+                eg += other.eg;
+                return *this;
+            }
+
+            constexpr Score operator*(int factor) const noexcept
+            {
+                return {mg * factor, eg * factor};
+            }
+        };
+
+        // Pieces
+        constexpr Score BISHOP_PAIR = {30, 50};
+        constexpr Score ROOK_OPEN_FILE = {25, 10};     // No pawn on the rook's file
+        constexpr Score ROOK_SEMI_OPEN_FILE = {12, 5}; // Only enemy pawns on the rook's file
+
+        // Mobility : per square a piece can go to (not occupied by its side, not attacked by enemy pawns),
+        // above or below a typical number of squares
+        constexpr std::array<Score, Piece::N_PIECES> MOBILITY = {
+            Score{0, 0},
+            Score{4, 4},
+            Score{5, 5},
+            Score{2, 4},
+            Score{1, 2},
+            Score{0, 0},
+        };
+        constexpr std::array<int, Piece::N_PIECES> MOBILITY_BASE = {0, 4, 7, 7, 14, 0};
+
+        // King safety : pawns sheltering the castled king (middle game), and attacks on the squares around it
+        constexpr int PAWN_SHIELD_NEAR = 10; // Pawn just in front of the king, or diagonally
+        constexpr int PAWN_SHIELD_FAR = 5;   // One square further
+        constexpr std::array<int, Piece::N_PIECES> KING_ATTACK_WEIGHT = {0, 2, 2, 3, 5, 0};
+        constexpr int KING_DANGER_MAX = 500;
+
+        constexpr uint64_t FILE_A_BB = 0x0101010101010101ULL;
+
+        /**
+         * @brief The squares of a file.
+         */
+        constexpr uint64_t fileMask(int file) noexcept
+        {
+            return FILE_A_BB << file;
+        }
+
+        /**
+         * @brief The squares of the files next to a file.
+         */
+        constexpr uint64_t adjacentFilesMask(int file) noexcept
+        {
+            return (file > 0 ? fileMask(file - 1) : 0) | (file < 7 ? fileMask(file + 1) : 0);
+        }
+
+        /**
+         * @brief The squares attacked by a color's pawns.
+         */
+        constexpr uint64_t pawnAttacks(Color color, uint64_t pawns) noexcept
+        {
+            const uint64_t notFileA = ~fileMask(0);
+            const uint64_t notFileH = ~fileMask(7);
+
+            return color == Color::WHITE ? ((pawns & notFileA) << 7) | ((pawns & notFileH) << 9)
+                                         : ((pawns & notFileH) >> 7) | ((pawns & notFileA) >> 9);
+        }
 
         // clang-format off
         // Piece-square tables, from white's point of view, the first row being the 8th rank (a8 ... h8)
@@ -166,12 +246,122 @@ namespace engine::search
         }
     } // namespace
 
+    namespace
+    {
+        /**
+         * @brief Pieces of a color : bishop pair, rooks on open files, mobility, and attacks on the enemy king's
+         * surroundings (returned in kingAttackUnits).
+         */
+        Score evaluatePieces(const board::State& state, Color us, int& kingAttackUnits) noexcept
+        {
+            const Color them = us == Color::WHITE ? Color::BLACK : Color::WHITE;
+            const uint64_t ourPawns = state.m_piecesBB[us][Piece::PAWN].m_data;
+            const uint64_t theirPawns = state.m_piecesBB[them][Piece::PAWN].m_data;
+            const board::Bitboard occupancy = state.m_allOccBB;
+
+            // Where pieces can go : not on our pieces, not where an enemy pawn would take them
+            const uint64_t mobilityArea = ~state.m_teamsOccBB[us].m_data & ~pawnAttacks(them, theirPawns);
+
+            // The enemy king and the squares around it
+            const int theirKing = state.m_kgSquares[them];
+            const uint64_t kingZone = board::KING_ATTACKS_MASKS[theirKing].m_data | (1ULL << theirKing);
+
+            Score score;
+            kingAttackUnits = 0;
+            int kingAttackers = 0;
+
+            if (std::popcount(state.m_piecesBB[us][Piece::BISHOP].m_data) >= 2)
+            {
+                score += BISHOP_PAIR;
+            }
+
+            for (int piece = Piece::KNIGHT; piece <= Piece::QUEEN; piece++)
+            {
+                for (uint64_t pieces = state.m_piecesBB[us][piece].m_data; pieces != 0; pieces &= pieces - 1)
+                {
+                    const int square = std::countr_zero(pieces);
+
+                    uint64_t attacks = 0;
+                    switch (piece)
+                    {
+                    case Piece::KNIGHT:
+                        attacks = board::KNIGHT_ATTACKS_MASKS[square].m_data;
+                        break;
+                    case Piece::BISHOP:
+                        attacks = board::bishopAttacks(square, occupancy).m_data;
+                        break;
+                    case Piece::ROOK:
+                        attacks = board::rookAttacks(square, occupancy).m_data;
+                        break;
+                    default:
+                        attacks = board::queenAttacks(square, occupancy).m_data;
+                        break;
+                    }
+
+                    score += MOBILITY[piece] * (std::popcount(attacks & mobilityArea) - MOBILITY_BASE[piece]);
+
+                    if ((attacks & kingZone) != 0)
+                    {
+                        kingAttackers++;
+                        kingAttackUnits += KING_ATTACK_WEIGHT[piece] * std::popcount(attacks & kingZone);
+                    }
+
+                    if (piece == Piece::ROOK)
+                    {
+                        const uint64_t file = fileMask(square & 7);
+                        if ((file & ourPawns) == 0)
+                        {
+                            score += (file & theirPawns) == 0 ? ROOK_OPEN_FILE : ROOK_SEMI_OPEN_FILE;
+                        }
+                    }
+                }
+            }
+
+            // A lone attacker is rarely dangerous
+            if (kingAttackers < 2)
+            {
+                kingAttackUnits = 0;
+            }
+
+            return score;
+        }
+
+        /**
+         * @brief Safety of a color's king : its pawn shield, and the attacks of the enemy pieces around it.
+         */
+        Score evaluateKing(const board::State& state, Color us, int enemyAttackUnits) noexcept
+        {
+            const int king = state.m_kgSquares[us];
+            const int file = king & 7;
+            const int rank = us == Color::WHITE ? king >> 3 : 7 - (king >> 3);
+            const uint64_t pawns = state.m_piecesBB[us][Piece::PAWN].m_data;
+            Score score;
+
+            // Pawn shield, only for a king still on its first two ranks
+            if (rank <= 1)
+            {
+                const uint64_t files = fileMask(file) | adjacentFilesMask(file);
+                const uint64_t near =
+                    files & (us == Color::WHITE ? 0xFFULL << ((king >> 3) + 1) * 8 : 0xFFULL << ((king >> 3) - 1) * 8);
+                const uint64_t far =
+                    files & (us == Color::WHITE ? 0xFFULL << ((king >> 3) + 2) * 8 : 0xFFULL << ((king >> 3) - 2) * 8);
+                score.mg +=
+                    PAWN_SHIELD_NEAR * std::popcount(pawns & near) + PAWN_SHIELD_FAR * std::popcount(pawns & far);
+            }
+
+            // Danger grows faster than the attacks : a few coordinated attackers are much worse than one
+            score.mg -= std::min(enemyAttackUnits * enemyAttackUnits / 4, KING_DANGER_MAX);
+
+            return score;
+        }
+    } // namespace
+
     int evaluate(const board::State& state) noexcept
     {
-        std::array<int, Color::N_COLORS> mg = {0, 0};
-        std::array<int, Color::N_COLORS> eg = {0, 0};
+        std::array<Score, Color::N_COLORS> scores{};
         int phase = 0;
 
+        // Material and piece-square tables
         for (Color color : {Color::WHITE, Color::BLACK})
         {
             for (int piece = Piece::PAWN; piece < Piece::N_PIECES; piece++)
@@ -181,20 +371,30 @@ namespace engine::search
                 while (pieces)
                 {
                     const int index = tableIndex(color, std::countr_zero(pieces));
-                    mg[color] += PIECE_VALUES[piece] + (*MG_TABLES[piece])[index];
-                    eg[color] += EG_VALUE[piece] + (*EG_TABLES[piece])[index];
+                    scores[color] += Score{PIECE_VALUES[piece] + (*MG_TABLES[piece])[index],
+                                           EG_VALUE[piece] + (*EG_TABLES[piece])[index]};
                     phase += PHASE_WEIGHT[piece];
                     pieces &= pieces - 1;
                 }
             }
         }
 
+        // Pieces and king safety
+        std::array<int, Color::N_COLORS> kingAttackUnits{};
+        for (Color color : {Color::WHITE, Color::BLACK})
+        {
+            scores[color] += evaluatePieces(state, color, kingAttackUnits[color]);
+        }
+
+        scores[Color::WHITE] += evaluateKing(state, Color::WHITE, kingAttackUnits[Color::BLACK]);
+        scores[Color::BLACK] += evaluateKing(state, Color::BLACK, kingAttackUnits[Color::WHITE]);
+
         // Promotions can bring the phase over its maximum
         const int mgPhase = phase < MAX_PHASE ? phase : MAX_PHASE;
         const int egPhase = MAX_PHASE - mgPhase;
 
-        const int mgScore = mg[Color::WHITE] - mg[Color::BLACK];
-        const int egScore = eg[Color::WHITE] - eg[Color::BLACK];
+        const int mgScore = scores[Color::WHITE].mg - scores[Color::BLACK].mg;
+        const int egScore = scores[Color::WHITE].eg - scores[Color::BLACK].eg;
         const int score = (mgScore * mgPhase + egScore * egPhase) / MAX_PHASE;
 
         return state.m_sideToMove == Color::WHITE ? score : -score;
