@@ -10,6 +10,7 @@
 #include "engine/search/search.h"
 
 #include <algorithm>
+#include <cassert>
 #include <cmath>
 #include <utility>
 
@@ -129,7 +130,9 @@ namespace engine::search
     } // namespace
 
     Searcher::Searcher(std::size_t ttSizeMb)
-        : m_tt(ttSizeMb)
+        : m_unmake(MAX_PLY)
+        , m_moveLists(MAX_PLY)
+        , m_tt(ttSizeMb)
         , m_pv(MAX_PLY)
     {
     }
@@ -144,8 +147,9 @@ namespace engine::search
     SearchResult Searcher::search(const Game& game, const SearchLimits& limits, const InfoCallback& onInfo)
     {
         m_game = game;
-        m_stack.clear();
+        m_made = 0;
         m_hashes = game.getHashHistory();
+        m_tt.newSearch();
         m_limits = limits;
         m_start = std::chrono::steady_clock::now();
         m_nodes = 0;
@@ -173,6 +177,7 @@ namespace engine::search
         result.bestMove = *m_game.m_moveList.begin();
 
         const int maxDepth = std::clamp(limits.depth, 1, MAX_DEPTH);
+        int stability = 0; // Number of depths in a row with the same best move
 
         for (int depth = 1; depth <= maxDepth; depth++)
         {
@@ -219,6 +224,7 @@ namespace engine::search
                 break;
             }
 
+            const std::optional<game::Move> previousBest = result.bestMove;
             result.depth = depth;
             result.score = score;
             result.pv.assign(m_pv[0].begin(), m_pv[0].begin() + m_pvLength[0]);
@@ -226,6 +232,7 @@ namespace engine::search
             {
                 result.bestMove = result.pv.front();
             }
+            stability = (depth > 1 && result.bestMove == previousBest) ? std::min(stability + 1, 4) : 0;
             result.nodes = m_nodes;
             result.elapsed =
                 std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - m_start);
@@ -243,8 +250,17 @@ namespace engine::search
                 break;
             }
 
+            if (limits.softTime.count() > 0)
+            {
+                // A best move that keeps changing deserves more time, a stable one less
+                static constexpr std::array<int, 5> STABILITY_PERCENT = {150, 120, 100, 85, 75};
+                if (result.elapsed * 100 > limits.softTime * STABILITY_PERCENT[stability])
+                {
+                    break;
+                }
+            }
             // Not enough time left to complete the next depth (it usually takes longer than all the previous ones)
-            if (limits.time.count() > 0 && result.elapsed * 2 > limits.time)
+            else if (limits.time.count() > 0 && result.elapsed * 2 > limits.time)
             {
                 break;
             }
@@ -289,28 +305,33 @@ namespace engine::search
 
     void Searcher::makeMove(const Move& move)
     {
-        m_stack.makeMove(m_game, move);
-        m_game.m_moveList.generateAllMoves(m_game.m_state);
-        m_hashes.push_back(m_game.getHash());
+        assert(m_made + 1 < MAX_PLY && "Searched line is deeper than MAX_PLY");
+        m_game.makeMove(move, m_unmake[m_made]);
+        m_game.m_state.computeCheckState();
+        m_made++;
+        m_hashes.push_back(m_game.m_state.m_hash); // Without en passant : set when the moves are generated
     }
 
     void Searcher::unmakeMove(const Move& move)
     {
         m_hashes.pop_back();
-        m_stack.unmakeMove(m_game, move);
+        m_made--;
+        m_game.unmakeMove(move, m_unmake[m_made]);
     }
 
     void Searcher::makeNullMove()
     {
-        m_stack.makeNullMove(m_game);
-        m_game.m_moveList.generateAllMoves(m_game.m_state);
-        m_hashes.push_back(m_game.getHash());
+        assert(m_made + 1 < MAX_PLY && "Searched line is deeper than MAX_PLY");
+        m_game.makeNullMove(m_unmake[m_made]);
+        m_made++;
+        m_hashes.push_back(m_game.m_state.m_hash); // Without en passant : set when the moves are generated
     }
 
     void Searcher::unmakeNullMove()
     {
         m_hashes.pop_back();
-        m_stack.unmakeNullMove(m_game);
+        m_made--;
+        m_game.unmakeNullMove(m_unmake[m_made]);
     }
 
     bool Searcher::isDraw() const noexcept
@@ -345,7 +366,7 @@ namespace engine::search
         const Color them = state.getEnemyColor();
 
         std::size_t index = 0;
-        for (const Move& move : m_game.m_moveList)
+        for (const Move& move : this->moves())
         {
             int score;
 
@@ -398,11 +419,26 @@ namespace engine::search
         }
 
         const board::State& state = m_game.m_state;
-        const MoveList& legal = m_game.m_moveList;
         const bool inCheck = state.m_isChecked;
 
+        // Leaves go to the quiescence search, which only generates the moves it needs. Not when in check : the
+        // check extends the search, and a checkmate must be found. The hash has no en passant part (the moves
+        // aren't generated) : it doesn't matter, a position can't repeat right after a pawn move
+        if (depth <= 0 && !inCheck)
+        {
+            if (ply > 0 && this->isDraw())
+            {
+                return DRAW;
+            }
+            return this->quiescence(ply, alpha, beta);
+        }
+
+        MoveList& moves = this->moves();
+        moves.generateAllMoves(m_game.m_state);
+        m_hashes.back() = m_game.getHash(moves);
+
         // Checkmate or stalemate
-        if (legal.size() == 0)
+        if (moves.size() == 0)
         {
             return inCheck ? -MATE + ply : DRAW;
         }
@@ -423,15 +459,10 @@ namespace engine::search
             depth++;
         }
 
-        if (depth <= 0)
-        {
-            return this->quiescence(ply, alpha, beta);
-        }
-
         m_nodes++;
 
         // Transposition table
-        const uint64_t key = m_game.getHash();
+        const uint64_t key = m_hashes.back();
         const bool pvNode = beta - alpha > 1;
         Move ttMove{};
 
@@ -443,8 +474,8 @@ namespace engine::search
             {
                 const int ttScore = scoreFromTT(entry->score, ply);
 
-                if (entry->bound == Bound::EXACT || (entry->bound == Bound::LOWER && ttScore >= beta) ||
-                    (entry->bound == Bound::UPPER && ttScore <= alpha))
+                if (entry->getBound() == Bound::EXACT || (entry->getBound() == Bound::LOWER && ttScore >= beta) ||
+                    (entry->getBound() == Bound::UPPER && ttScore <= alpha))
                 {
                     return ttScore;
                 }
@@ -484,8 +515,7 @@ namespace engine::search
             }
         }
 
-        // Moves, best first (the list is copied : searching a move overwrites the game's one)
-        MoveList moves = legal;
+        // Moves, best first
         const std::size_t count = moves.size();
         std::array<int, 256> scores;
         this->scoreMoves(ttMove, ply, scores);
@@ -617,11 +647,6 @@ namespace engine::search
         const board::State& state = m_game.m_state;
         const bool inCheck = state.m_isChecked;
 
-        if (m_game.m_moveList.size() == 0)
-        {
-            return inCheck ? -MATE + ply : DRAW;
-        }
-
         if (ply >= static_cast<int>(MAX_PLY) - 1)
         {
             return evaluate(state);
@@ -640,8 +665,15 @@ namespace engine::search
             alpha = std::max(alpha, bestScore);
         }
 
+        // The moves are only needed now : most positions stop at the stand pat. A stalemate is only seen here
+        MoveList& moves = this->moves();
+        moves.generateAllMoves(m_game.m_state);
+        if (moves.size() == 0)
+        {
+            return inCheck ? -MATE + ply : DRAW;
+        }
+
         // Captures and promotions (every move when in check), best first
-        MoveList moves = m_game.m_moveList;
         const std::size_t count = moves.size();
         std::array<int, 256> scores;
         this->scoreMoves(Move{}, ply, scores);

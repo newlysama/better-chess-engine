@@ -500,13 +500,13 @@ namespace engine::game
         return knights == 0ULL && ((bishops & DARK_SQUARES) == 0ULL || (bishops & ~DARK_SQUARES) == 0ULL);
     }
 
-    uint64_t Game::getEnPassantHash() const noexcept
+    uint64_t Game::getEnPassantHash(const State& state, const MoveList& moves) noexcept
     {
-        for (const Move& move : m_moveList)
+        for (const Move& move : moves)
         {
             if (move.getMoveType() == MoveType::EN_PASSANT)
             {
-                return zobrist::KEYS.epFile[State::getFileIndex(m_state.m_epSquare)];
+                return zobrist::KEYS.epFile[State::getFileIndex(state.m_epSquare)];
             }
         }
 

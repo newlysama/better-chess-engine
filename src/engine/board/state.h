@@ -226,6 +226,12 @@ namespace engine::board
         void computeEnemyTargetedSquares() noexcept;
 
         /**
+         * @brief Updates only the check states of the side to move (m_isChecked, m_isDoubleChecked) : much
+         * cheaper than computeEnemyTargetedSquares, for a search that doesn't generate every position's moves.
+         */
+        void computeCheckState() noexcept;
+
+        /**
          * @brief Export the current state to FEN notation.
          *
          * @return std::string : the FEN string
