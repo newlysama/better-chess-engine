@@ -175,9 +175,9 @@ namespace uci
             const std::chrono::milliseconds remaining = params.time[side].value();
             const int movesToGo = std::max(params.movesToGo.value_or(30), 1);
 
-            std::chrono::milliseconds time = remaining / movesToGo + params.increment[side] * 3 / 4;
-            time = std::min(time, remaining - MOVE_OVERHEAD);
-            limits.time = std::max(time, std::chrono::milliseconds{1});
+            const std::chrono::milliseconds target = remaining / movesToGo + params.increment[side] * 3 / 4;
+            limits.time = std::max(std::min(target * 3, remaining - MOVE_OVERHEAD), std::chrono::milliseconds{1});
+            limits.softTime = std::min(target, limits.time);
         }
 
         return limits;

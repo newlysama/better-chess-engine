@@ -41,7 +41,7 @@ namespace uci
     inline constexpr std::size_t MAX_HASH_MB = 1024;
 
     // Time kept aside for each move, for the communication with the GUI
-    inline constexpr std::chrono::milliseconds MOVE_OVERHEAD{20};
+    inline constexpr std::chrono::milliseconds MOVE_OVERHEAD{30};
 
     /**
      * @struct GoParams
@@ -70,9 +70,10 @@ namespace uci
      * @brief Compute the search limits of a "go" command, for the side to move.
      *
      * @details
-     * movetime : that time (minus the move overhead). Otherwise, with a clock : the remaining time
-     * divided by the number of moves to go (30 if unknown), plus 3/4 of the increment, never more
-     * than the remaining time minus the move overhead. depth and nodes limit the search too.
+     * movetime : that time (minus the move overhead). Otherwise, with a clock : a target time (soft
+     * limit) of the remaining time divided by the number of moves to go (30 if unknown), plus 3/4 of
+     * the increment, and a maximum time (hard limit) of 3 times that, never more than the remaining
+     * time minus the move overhead. depth and nodes limit the search too.
      *
      * @param [in] params : the "go" parameters
      * @param [in] side   : the side to move
