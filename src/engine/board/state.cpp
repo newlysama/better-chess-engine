@@ -13,6 +13,7 @@
 #include <exception>
 #include <format>
 
+#include "engine/board/attacks.h"
 #include "engine/board/mask.h"
 #include "logging/logging.h"
 #include "utils/enums_to_string.h"
@@ -348,6 +349,25 @@ namespace engine::board
         uint8_t numCheckers = m_checkersBB.popCount();
         m_isChecked = (numCheckers >= 1);
         m_isDoubleChecked = (numCheckers >= 2);
+    }
+
+    void State::computeCheckState() noexcept
+    {
+        const Color us = m_sideToMove;
+        const Color them = this->getEnemyColor();
+        const int king = m_kgSquares[us];
+
+        const Bitboard diagonals = m_piecesBB[them][Piece::BISHOP] | m_piecesBB[them][Piece::QUEEN];
+        const Bitboard straights = m_piecesBB[them][Piece::ROOK] | m_piecesBB[them][Piece::QUEEN];
+
+        const Bitboard checkers = (PAWN_CAPTURES_MASKS[us][king] & m_piecesBB[them][Piece::PAWN]) |
+                                  (KNIGHT_ATTACKS_MASKS[king] & m_piecesBB[them][Piece::KNIGHT]) |
+                                  (bishopAttacks(king, m_allOccBB) & diagonals) |
+                                  (rookAttacks(king, m_allOccBB) & straights);
+
+        const int numCheckers = checkers.popCount();
+        m_isChecked = numCheckers >= 1;
+        m_isDoubleChecked = numCheckers >= 2;
     }
 
     std::string State::toFen() const noexcept

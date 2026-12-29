@@ -244,7 +244,19 @@ namespace engine::game
          */
         inline uint64_t getHash() const noexcept
         {
-            return m_state.m_hash ^ this->getEnPassantHash();
+            return m_state.m_hash ^ getEnPassantHash(m_state, m_moveList);
+        }
+
+        /**
+         * @brief Get the Zobrist hash of the current position, given its legal moves (for a search keeping
+         * its own lists).
+         *
+         * @param [in] moves : the legal moves of the current position
+         * @return uint64_t : the position's hash
+         */
+        inline uint64_t getHash(const MoveList& moves) const noexcept
+        {
+            return m_state.m_hash ^ getEnPassantHash(m_state, moves);
         }
 
         /**
@@ -255,7 +267,7 @@ namespace engine::game
          */
         inline uint64_t computeHash() const noexcept
         {
-            return m_state.computeHash() ^ this->getEnPassantHash();
+            return m_state.computeHash() ^ getEnPassantHash(m_state, m_moveList);
         }
 
         board::State m_state;      // Game's state
@@ -390,9 +402,11 @@ namespace engine::game
          * @brief Get the hash of the en passant file, if an en passant capture is legal (0 otherwise).
          * Positions only differ by their en passant square if the capture is actually possible.
          *
+         * @param [in] state : the position
+         * @param [in] moves : its legal moves
          * @return uint64_t : the en passant part of the position's hash
          */
-        uint64_t getEnPassantHash() const noexcept;
+        static uint64_t getEnPassantHash(const board::State& state, const MoveList& moves) noexcept;
 
         /**
          * @brief Count how many times the current position occurred in the game.
