@@ -90,11 +90,11 @@ export const useStore = create<AppState>()((set, get) => {
   };
 
   /**
-   * Join the room of the current route, if it isn't the current room already.
+   * Join the room of the current route, if it isn't the current room already (`rejoin`: even if it is).
    */
-  const joinRouteRoom = (): void => {
+  const joinRouteRoom = (rejoin = false): void => {
     const { route, room, pendingJoin } = get();
-    if (route.page !== "game" || room?.code === route.code || pendingJoin?.code === route.code) {
+    if (route.page !== "game" || (!rejoin && room?.code === route.code) || pendingJoin?.code === route.code) {
       return;
     }
     const as = route.watch ? "spectator" : "player";
@@ -116,8 +116,9 @@ export const useStore = create<AppState>()((set, get) => {
           }
           send(queued);
         }
-        // If the session was in a room, room_joined follows : joining the same room again is harmless
-        joinRouteRoom();
+        // If the session was in a room, room_joined follows : joining the same room again is harmless. Ask
+        // anyway : the room shown may have been removed while away (inactivity), the answer says so
+        joinRouteRoom(true);
         break;
       }
 
@@ -166,7 +167,10 @@ export const useStore = create<AppState>()((set, get) => {
 
         if (pendingJoin) {
           set({ pendingJoin: null });
-          if (get().route.page === "game" && get().room === null) {
+          const { route, room } = get();
+          // Joining failed : no game to show, or the one shown is gone (removed while away)
+          if (route.page === "game" && (room === null || room.code === pendingJoin.code)) {
+            set({ room: null, role: null });
             setRoute({ page: "home" }, true);
           }
         }
