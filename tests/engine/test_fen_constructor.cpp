@@ -537,4 +537,22 @@ namespace test
 
 #undef ASSERT_CASTLING
 
+    // Scenario: the squares a FEN leaves empty hold no piece, for both colors.
+    TEST(FenConstructor, EmptySquaresHoldNoPiece)
+    {
+        const engine::game::Game game{"4k3/8/8/3p4/8/8/8/4K2R w K - 0 1"};
+        const engine::board::State& state = game.m_state;
+
+        for (int square = 0; square < 64; square++)
+        {
+            if (!state.m_allOccBB.isSet(square))
+            {
+                EXPECT_EQ(state.m_pieceAt[Color::WHITE][square], Piece::UNKNOWN_PIECE) << square;
+                EXPECT_EQ(state.m_pieceAt[Color::BLACK][square], Piece::UNKNOWN_PIECE) << square;
+            }
+        }
+        EXPECT_EQ(state.m_pieceAt[Color::WHITE][7], Piece::ROOK);
+        EXPECT_EQ(state.m_pieceAt[Color::BLACK][35], Piece::PAWN);
+    }
+
 } // namespace test

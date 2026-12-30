@@ -652,4 +652,64 @@ namespace test
             EXPECT_EQ(state.m_isDoubleChecked, game.m_state.m_isDoubleChecked) << fen;
         }
     }
+    // ---------------------------------------------------------------------
+    // CAPTURES ONLY (the quiescence search's generation)
+    // ---------------------------------------------------------------------
+
+    /**
+     * @brief Explore every position up to a depth, checking at each node not in check that generateCaptures()
+     * gives exactly the captures and promotions of generateAllMoves(), in the same order.
+     *
+     * @return the number of checked positions
+     */
+    int checkCaptures(Game& game, SearchStack& stack, int depth)
+    {
+        int checked = 0;
+        if (!game.m_state.m_isChecked)
+        {
+            std::vector<Move> expected;
+            for (const Move& move : game.m_moveList)
+            {
+                const MoveType type = move.getMoveType();
+                if (type == MoveType::CAPTURE || type == MoveType::EN_PASSANT || move.isPromotion())
+                {
+                    expected.push_back(move);
+                }
+            }
+
+            MoveList captures;
+            captures.generateCaptures(game.m_state);
+            EXPECT_EQ(std::vector<Move>(captures.begin(), captures.end()), expected) << game.toFen();
+            game.m_moveList.generateAllMoves(game.m_state); // generateCaptures() recomputed the state's masks
+            checked++;
+        }
+
+        if (depth == 0)
+        {
+            return checked;
+        }
+
+        const MoveList moves = game.m_moveList;
+        for (const Move& move : moves)
+        {
+            stack.makeMove(game, move);
+            game.m_moveList.generateAllMoves(game.m_state);
+            checked += checkCaptures(game, stack, depth - 1);
+            stack.unmakeMove(game, move);
+        }
+        return checked;
+    }
+
+    // Scenario: the captures-only generation matches the full generation, on positions with every kind of capture,
+    // en passant and promotion (quiet ones included).
+    TEST(MoveGen, CapturesOnly_matchTheFullGeneration)
+    {
+        for (const std::string& fen : {FEN_1, FEN_2, FEN_3, FEN_4, FEN_5})
+        {
+            Game game{fen};
+            SearchStack stack;
+            EXPECT_GT(checkCaptures(game, stack, 3), 0) << fen;
+        }
+    }
+
 } // namespace test

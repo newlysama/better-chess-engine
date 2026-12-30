@@ -275,7 +275,7 @@ namespace engine::board
         bool m_isDoubleChecked = false;          // Double check state for the current king
         bool m_isCheckMate = false;              // GAME OVER BABY
 
-        core::PinnedPieces m_pinnedBB;          // Bitboards of available destinations for each pinned piece
+        Bitboard m_pinnedBB = Bitboard{0ULL};   // Pieces of the side to move pinned to its king
         Bitboard m_targetsBB = Bitboard{0ULL};  // Squares targeted by enemy moves
         Bitboard m_checkersBB = Bitboard{0ULL}; // Bitboard of squares that put the current king in check
         Bitboard m_blockersBB = Bitboard{0ULL}; // Bitboard of squares that block a king's check from sliding pieces

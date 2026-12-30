@@ -200,8 +200,9 @@ namespace engine::game
 
     void Game::unmakePromotion(const game::Move& move) noexcept
     {
+        // Back to a pawn on the destination square : unmaking the move then brings it back to its square
         m_state.unsetPiece<false>(m_state.m_sideToMove, move.getPromotionPiece(), move.getToSquare());
-        m_state.setPiece<false>(m_state.m_sideToMove, Piece::PAWN, move.getFromSquare());
+        m_state.setPiece<false>(m_state.m_sideToMove, Piece::PAWN, move.getToSquare());
 
         LOG_INFO("Unmade Promotion");
     }
