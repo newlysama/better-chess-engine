@@ -66,7 +66,10 @@ export class HomePage {
   /**
    * Start a game against the engine and return its code.
    */
-  async playEngine(level: "Easy" | "Medium" | "Hard", color: "White" | "Random" | "Black" = "White"): Promise<string> {
+  async playEngine(
+    level: "Easy" | "Medium" | "Hard" | "Max",
+    color: "White" | "Random" | "Black" = "White",
+  ): Promise<string> {
     await this.page.getByRole("radiogroup", { name: "Engine level" }).getByRole("radio", { name: level }).click();
     await this.page
       .getByRole("radiogroup", { name: "Your color against the engine" })

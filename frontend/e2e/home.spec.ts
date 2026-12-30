@@ -69,13 +69,13 @@ test.describe("Home page", () => {
     await page.goto("/");
     const level = page.getByRole("radiogroup", { name: "Engine level" });
     const color = page.getByRole("radiogroup", { name: "Your color against the engine" });
-    await level.getByRole("radio", { name: "Hard" }).click();
+    await level.getByRole("radio", { name: "Max" }).click();
     await color.getByRole("radio", { name: "Black" }).click();
 
     await page.reload();
-    await expect(level.getByRole("radio", { name: "Hard" })).toBeChecked();
+    await expect(level.getByRole("radio", { name: "Max" })).toBeChecked();
     await expect(color.getByRole("radio", { name: "Black" })).toBeChecked();
-    await expect(page.getByRole("button", { name: "Play the engine against Zug" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Play the engine against Kaïssa" })).toBeVisible();
   });
 
   test("sends unknown paths and invalid game links home", async ({ page }) => {
