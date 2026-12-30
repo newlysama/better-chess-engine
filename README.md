@@ -46,10 +46,10 @@ The engine generates legal moves piece by piece (pawns, knights, bishops, rooks,
 - Pawn double push
 
 ### 🛡️ Check, double-check, and pin detection
-The board state continuously computes squares attacked by the opponent, pieces giving check to the king, blocking squares against a check from a sliding piece, and the allowed destinations for each pinned piece — ensuring only strictly legal moves are generated.
+The board state continuously computes squares attacked by the opponent, pieces giving check to the king, blocking squares against a check from a sliding piece, and the pieces pinned to their king (a pinned piece only moves on the line through its king) — ensuring only strictly legal moves are generated.
 
 ### ↩️ Make / unmake system with a search stack
-When exploring positions with perft, every move made through a `SearchStack` saves the previous state needed to undo it: castling rights, en passant square, move counters, check-related flags, captured piece, legal moves list, etc. This stack (up to 256 plies deep from the exploration's root) allows instant move undo without recomputing the position. Each exploration thread owns its own `SearchStack`. The search keeps the same undo information, plus one legal moves list per ply, generated only when a node needs its moves (most quiescence nodes stop before).
+When exploring positions with perft, every move made through a `SearchStack` saves the previous state needed to undo it: castling rights, en passant square, move counters, check-related flags, captured piece, legal moves list, etc. This stack (up to 256 plies deep from the exploration's root) allows instant move undo without recomputing the position. Each exploration thread owns its own `SearchStack`. The search keeps the same undo information, plus one legal moves list per ply, generated only when a node needs its moves (most quiescence nodes stop before). The quiescence search generates only the captures and promotions (every move when in check).
 
 ### 🎯 Game history and end of game detection
 Moves actually played in a game go through `Game::playMove` / `Game::playUciMove`, which validate them and record them in an unbounded history (`Game::undoMove` replays the game from its starting position). The game status is computed after each move:
@@ -74,6 +74,7 @@ The engine can find the best move of a position (`src/engine/search/`), the firs
 - **Move ordering**: transposition table move, captures by MVV-LVA, promotions, killer moves, history heuristic; captures losing material, by static exchange evaluation (SEE), come last and are skipped in the quiescence search
 - **Transposition table**: fixed size cache of the searched positions, indexed by the incremental Zobrist hash, in buckets of 4 entries (one cache line). A new position replaces the least useful entry: empty, then from an older search, then shallower
 - **Time management**: a target time, scaled by the best move's stability (more time when it keeps changing, less when it doesn't), past which no new depth starts, and a hard limit that stops the search
+- **Evaluation cache**: the evaluations of the positions already evaluated, by their Zobrist hash (512 KiB): the same position is often evaluated again, by another move order or the next depth
 - **Draws**: repetitions (including the game's history), 50-move rule, insufficient material
 - **Limits**: depth, time, number of nodes, or `stop()` from another thread; a legal move is always returned
 
@@ -124,7 +125,7 @@ Scripts in `scripts/` record each version's results in `benchmarks/`, test engin
 
 ### 🧪 Test suites
 Engine tests (GoogleTest, `test_engine`) cover:
-- FEN parsing (`test_fen_constructor.cpp`) and export (`test_fen_export.cpp`)
+- FEN parsing, empty squares included (`test_fen_constructor.cpp`), and export (`test_fen_export.cpp`)
 - Make/unmake symmetry through the search stack (`test_make_unmake.cpp`)
 - Incremental Zobrist hash, checked against the hash computed from scratch at every node of perft trees, null moves included (`test_hash.cpp`)
 - Evaluation: balance, symmetry between a position and its mirror, material, bishop pair, rooks on open files, mobility, king attacks and pawn shield (`test_evaluation.cpp`)
@@ -134,7 +135,7 @@ Engine tests (GoogleTest, `test_engine`) cover:
 - Benchmarks: perft counts, parallel perft, the search's deterministic node count (`test_benchmark.cpp`)
 - UCI move notation (`test_uci.cpp`)
 - Game history, undo and end of game detection (`test_game_status.cpp`)
-- Move generation, and the check state computed without it (`test_movegen.cpp`)
+- Move generation, the check state computed without it, and the captures-only generation, checked against the full one at every node of perft trees (`test_movegen.cpp`)
 - Perft-based validation with detailed per-move-type counters — captures, castles, en passant, promotions, checks (`test_perft.cpp`)
 
 UCI tests (GoogleTest, `test_uci`) cover the protocol: `go` parameters and time management, `position` parsing, `info` lines (centipawns and mates), and the engine's answers (handshake, searches, `go infinite` / `stop`, `quit`, errors).
