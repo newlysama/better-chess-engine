@@ -235,16 +235,16 @@ export function Board({ fen, orientation, legalMoves, lastMove, check, interacti
           onMouseDown={(event) => event.preventDefault()} // A click does not take the focus: page keys keep working
           onPointerDown={(event) => onPointerDown(square, event)}
         >
-          {isLast && <span className="absolute inset-0 bg-mark/55 ring-2 ring-ink ring-inset" />}
+          {isLast && <span className="absolute inset-0 bg-mark/55 ring-2 ring-coal ring-inset" />}
           {square === selected && <span className="absolute inset-0 bg-mark" />}
-          {drag?.over === square && isTarget && <span className="absolute inset-0 bg-ink/15" />}
+          {drag?.over === square && isTarget && <span className="absolute inset-0 bg-coal/15" />}
           {square === check && <span className="absolute inset-0 ring-4 ring-act ring-inset" />}
           {piece && <Piece code={piece} className={clsx("relative", drag?.from === square && "opacity-30")} />}
           {isTarget &&
             (piece ? (
-              <span className="absolute inset-[4%] rounded-full border-[0.3rem] border-ink/55" />
+              <span className="absolute inset-[4%] rounded-full border-[0.3rem] border-coal/55" />
             ) : (
-              <span className="absolute inset-[37%] rounded-full bg-ink/55" />
+              <span className="absolute inset-[37%] rounded-full bg-coal/55" />
             ))}
         </button>,
       );
@@ -279,7 +279,7 @@ export function Board({ fen, orientation, legalMoves, lastMove, check, interacti
       {/* Coordinates sit outside the square buttons: a visible "8" inside "a8, Black rook" breaks label-in-name */}
       <div
         aria-hidden
-        className="pointer-events-none absolute inset-0 grid grid-cols-8 grid-rows-8 text-[0.625rem] leading-none font-semibold text-ink"
+        className="pointer-events-none absolute inset-0 grid grid-cols-8 grid-rows-8 text-[0.625rem] leading-none font-semibold text-coal"
       >
         {coords}
       </div>

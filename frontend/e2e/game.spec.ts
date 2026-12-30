@@ -85,6 +85,23 @@ test.describe("Playing a game", () => {
     await expect.poll(() => black.game.sanMoves()).toEqual(["e4", "e5"]);
   });
 
+  test("legal move dots keep their colour in the dark theme", async ({ startGame }) => {
+    const { white } = await startGame();
+    await white.game.square("e2").click();
+    // e4 is a light square: the board keeps its colours, so its marks must too
+    const dot = white.game.square("e4").locator("span.rounded-full");
+    // No DOM types in the e2e project: getComputedStyle is reached through globalThis
+    type Styles = { getComputedStyle: (el: unknown) => { backgroundColor: string } };
+    const colour = () => dot.evaluate((el) => (globalThis as unknown as Styles).getComputedStyle(el).backgroundColor);
+
+    await white.game.page.emulateMedia({ colorScheme: "light" });
+    const light = await colour();
+    await white.game.page.emulateMedia({ colorScheme: "dark" });
+    await expect(white.game.page.locator("html")).toHaveAttribute("data-theme", "dark");
+    expect(light).toBeTruthy();
+    expect(await colour()).toBe(light);
+  });
+
   test("the opponent's move glides, then settles", async ({ startGame }) => {
     const { white, black } = await startGame();
     const glides = await countGlides(black.game.page);
