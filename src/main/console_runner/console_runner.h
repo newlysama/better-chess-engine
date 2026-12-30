@@ -95,7 +95,7 @@ namespace console_runner
         std::optional<engine::core::Color> askColor() noexcept;
 
         /**
-         * @brief Ask the engine's level (easy, medium or hard).
+         * @brief Ask the engine's level (easy, medium, hard or max).
          *
          * @return std::optional<EngineLevel> : the level, or std::nullopt if input is closed (EOF)
          */

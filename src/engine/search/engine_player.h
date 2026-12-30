@@ -26,9 +26,10 @@ namespace engine::search
      */
     enum class EngineLevel
     {
-        EASY = 0,   // Shallow search, and sometimes a random move
-        MEDIUM = 1, // 0.5 s per move
-        HARD = 2,   // 1.5 s per move
+        EASY = 0,   // A beginner (about 1000 Elo) : a 1-ply search, and a random move 20 % of the time
+        MEDIUM = 1, // A casual player (about 1500 Elo) : a 3-ply search, and a random move 6 % of the time
+        HARD = 2,   // A club player (about 2000 Elo) : 8,000 nodes per move
+        MAX = 3,    // Full strength : 1.5 s per move
     };
 
     /**
@@ -37,7 +38,7 @@ namespace engine::search
     SearchLimits limitsFor(EngineLevel level) noexcept;
 
     /**
-     * @brief Probability that the engine plays a random legal move instead of searching (EASY only).
+     * @brief Probability that the engine plays a random legal move instead of searching (EASY and MEDIUM).
      */
     double randomMoveProbability(EngineLevel level) noexcept;
 
@@ -56,12 +57,12 @@ namespace engine::search
                                                        const std::atomic<bool>* stop = nullptr) noexcept;
 
     /**
-     * @brief Parse a level ("easy", "medium", "hard").
+     * @brief Parse a level ("easy", "medium", "hard", "max").
      */
     std::optional<EngineLevel> parseEngineLevel(std::string_view text) noexcept;
 
     /**
-     * @brief Get the protocol name of a level ("easy", "medium", "hard").
+     * @brief Get the protocol name of a level ("easy", "medium", "hard", "max").
      */
     std::string_view toString(EngineLevel level) noexcept;
 

@@ -6,7 +6,8 @@
 # Usage : scripts/strength.sh <engine> [elo...]
 #   <engine> : a UCI binary, or a git ref built as a UCI engine ("." : the working tree)
 #   e.g.     : scripts/strength.sh . 1600 1900 2200
-# Environment : TC (default 10+0.1), GAMES (per level, default 100), CONCURRENCY, STOCKFISH (default stockfish)
+# Environment : TC (default 10+0.1), GAMES (per level, default 100), CONCURRENCY, STOCKFISH (default stockfish),
+#               ENGINE_OPTIONS (fastchess options of the engine, e.g. "option.Level=hard")
 
 set -euo pipefail
 source "$(dirname "$0")/lib.sh"
@@ -41,6 +42,7 @@ echo '```'
 echo
 echo "- Engine   : $NAME"
 echo "- Opponent : $("$STOCKFISH" <<< quit | head -1)"
+echo "- Options  : ${ENGINE_OPTIONS:-none}"
 echo "- Games    : $GAMES per level, at $TC"
 echo
 echo "| Stockfish UCI_Elo | Games | Wins | Draws | Losses | Score |"
@@ -49,7 +51,7 @@ echo "|---|---|---|---|---|---|"
 for elo in "${LEVELS[@]}"; do
     pgn="$(mktemp)"
     "$FASTCHESS" \
-        -engine cmd="$ENGINE" name=engine \
+        -engine cmd="$ENGINE" name=engine ${ENGINE_OPTIONS:-} \
         -engine cmd="$STOCKFISH" name="stockfish-$elo" option.UCI_LimitStrength=true option.UCI_Elo="$elo" \
         -each tc="$TC" option.Hash=16 option.Threads=1 \
         -openings file="$OPENINGS" format=epd order=random \

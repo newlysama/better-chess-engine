@@ -124,7 +124,7 @@ namespace options
 
     /**
      * @brief Parse the options of a game in the console, in any order :
-     * [--fen <fen>] [--white | --black | --random] [--easy | --medium | --hard], or [--fen <fen>] --pvp.
+     * [--fen <fen>] [--white | --black | --random] [--easy | --medium | --hard | --max], or [--fen <fen>] --pvp.
      * --random picks the player's color now.
      *
      * @param [in]      args  : the command-line arguments
@@ -179,7 +179,7 @@ namespace options
             {
                 if (opt.level.has_value())
                 {
-                    return std::unexpected("Choose one level : --easy, --medium or --hard");
+                    return std::unexpected("Choose one level : --easy, --medium, --hard or --max");
                 }
 
                 opt.level = engine::search::parseEngineLevel(arg.substr(2));
@@ -289,7 +289,7 @@ namespace options
      * - generate_magics builds take no option.
      * - Every other build accepts --bench perft <depth> and --bench search [<depth>].
      * - Console builds start a game against the engine : [--fen <fen>] [--white | --black | --random]
-     *   [--easy | --medium | --hard] (what is not given is asked), or between two players : [--fen <fen>] --pvp.
+     *   [--easy | --medium | --hard | --max] (what is not given is asked), or between two players : [--fen <fen>] --pvp.
      * - Server builds also accept [--server] [--address <ip>] [--port <port>], and start the server.
      * - Console + server builds start a game by default (same options as console builds), the server with
      *   --server [--address <ip>] [--port <port>], or an online game in the console with
@@ -322,7 +322,7 @@ namespace options
 
             #if defined(RUN_SERVER) && defined(PLAY_CONSOLE)
                 const std::string usage = "Usage : ./chess [--fen <fen>] [--white | --black | --random] "
-                                          "[--easy | --medium | --hard] | [--fen <fen>] --pvp | "
+                                          "[--easy | --medium | --hard | --max] | [--fen <fen>] --pvp | "
                                           "--server [--address <ip>] [--port <port>] | "
                                           "--connect <url> [--name <name>] [--token <token>] | --bench perft <depth> | --bench search [<depth>]";
 
@@ -377,7 +377,7 @@ namespace options
                 return opt;
             #elif defined(PLAY_CONSOLE)
                 const std::string usage = "Usage : ./chess [--fen <fen>] [--white | --black | --random] "
-                                          "[--easy | --medium | --hard] | [--fen <fen>] --pvp | --bench perft <depth> | --bench search [<depth>]";
+                                          "[--easy | --medium | --hard | --max] | [--fen <fen>] --pvp | --bench perft <depth> | --bench search [<depth>]";
 
                 auto parsed = parseGameOptions(args, opt, usage);
                 if (!parsed)

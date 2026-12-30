@@ -351,4 +351,27 @@ namespace test
         EXPECT_EQ(lines(out).back().rfind("bestmove ", 0), 0U);
     }
 
+    TEST(UciEngineTest, LevelOption)
+    {
+        std::ostringstream out;
+        UciEngine engine(out);
+        engine.handle("setoption name Level value grandmaster");
+        EXPECT_EQ(lines(out).back(), "info string Invalid level: grandmaster");
+
+        // Hard never plays a random move : it finds the mate
+        engine.handle("setoption name Level value hard");
+        engine.handle("position fen 6k1/5ppp/8/8/8/8/8/R5K1 w - - 0 1");
+        engine.handle("go wtime 1000 btime 1000");
+        engine.wait();
+        EXPECT_EQ(lines(out).back(), "bestmove a1a8");
+
+        // Back to full strength : the search sends its info lines again
+        engine.handle("setoption name Level value none");
+        engine.handle("position startpos");
+        engine.handle("go depth 2");
+        engine.wait();
+        auto output = lines(out);
+        EXPECT_EQ(output[output.size() - 2].rfind("info depth 2", 0), 0U) << output[output.size() - 2];
+    }
+
 } // namespace test

@@ -19,12 +19,14 @@
 #include <mutex>
 #include <optional>
 #include <ostream>
+#include <random>
 #include <string>
 #include <string_view>
 #include <thread>
 #include <vector>
 
 #include "engine/game/game.h"
+#include "engine/search/engine_player.h"
 #include "engine/search/search.h"
 
 #ifndef PROJECT_VERSION
@@ -162,6 +164,8 @@ namespace uci
         std::unique_ptr<engine::search::Searcher> m_searcher; // Searcher (owns the transposition table)
         std::thread m_searchThread;                           // Last search's thread (joined before the next one)
         std::atomic<bool> m_searching = false;                // A search is running (until its best move is sent)
+        std::optional<engine::search::EngineLevel> m_level;   // Plays like the website's level (none : full strength)
+        std::mt19937 m_random{std::random_device{}()};        // Random moves of the weaker levels
 
         // Set by "stop" / "quit" : stops the search, and lets "go infinite" send its best move
         std::atomic<bool> m_stopFlag = false;
