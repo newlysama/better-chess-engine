@@ -380,8 +380,10 @@ namespace engine::search
                 const Piece victim = move.getMoveType() == MoveType::EN_PASSANT
                                        ? Piece::PAWN
                                        : state.m_pieceAt[them][move.getToSquare()];
-                // Captures losing material (static exchange evaluation) are searched last
-                score = (see(state, move) >= 0 ? CAPTURE_SCORE : BAD_CAPTURE_SCORE) + PIECE_VALUES[victim] * 10 -
+                // Captures losing material (static exchange evaluation) are searched last. Taking a piece worth
+                // at least the capturing one can't lose material : no need for the exchange evaluation
+                const bool good = SEE_VALUES[victim] >= SEE_VALUES[move.getFromPiece()] || see(state, move) >= 0;
+                score = (good ? CAPTURE_SCORE : BAD_CAPTURE_SCORE) + PIECE_VALUES[victim] * 10 -
                         PIECE_VALUES[move.getFromPiece()] / 10;
                 if (move.isPromotion())
                 {
