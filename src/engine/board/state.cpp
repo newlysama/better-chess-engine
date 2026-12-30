@@ -75,6 +75,10 @@ namespace engine::board
 
     State::State(const std::array<std::string, 6> fenNotation)
     {
+        // Empty squares hold no piece (the FEN only sets the occupied ones)
+        for (auto& row : m_pieceAt)
+            row.fill(Piece::UNKNOWN_PIECE);
+
         std::expected<void, std::string> res{};
 
         res = this->setOccupanciesFromFen(fenNotation[0]);
