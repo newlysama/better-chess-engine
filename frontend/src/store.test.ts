@@ -146,6 +146,26 @@ const lastCreate = () =>
     .filter((m) => m.type === "create_room")
     .at(-1);
 
+describe("store reconnection", () => {
+  it("rejoins the game shown, and leaves it if it was removed meanwhile", async () => {
+    const store = await loadStore();
+    connect();
+    finishGame("white", { name: "Engine (Medium)", ai: true, level: "medium" });
+    fake.sent = [];
+
+    // Away long enough for the server to remove the room, then back
+    fake.handlers?.onStatus("connecting");
+    connect();
+    expect(roomActions()).toEqual([{ type: "join_room", code: "OLD123", as: "player" }]);
+
+    fake.handlers?.onMessage({ type: "error", message: "Room not found: OLD123" });
+    expect(store.getState().room).toBeNull();
+    expect(store.getState().role).toBeNull();
+    expect(store.getState().route.page).toBe("home");
+    expect(toastError).toHaveBeenCalledWith("Room not found: OLD123");
+  });
+});
+
 describe("store rematch", () => {
   it("swaps colours against the engine, same level", async () => {
     const store = await loadStore();
