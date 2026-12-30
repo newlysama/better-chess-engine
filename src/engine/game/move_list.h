@@ -140,6 +140,19 @@ namespace engine::game
                             const core::MoveType moveType, const core::Piece fromPiece) noexcept;
 
         /**
+         * @brief processTargets(), only when there is a target : most pieces have no capture, most pawns no
+         * double push, and the call isn't free.
+         */
+        inline void addTargets(const board::State& state, board::Bitboard& targets, const int fromSquare,
+                               const core::MoveType moveType, const core::Piece fromPiece) noexcept
+        {
+            if (targets.m_data)
+            {
+                this->processTargets(state, targets, fromSquare, moveType, fromPiece);
+            }
+        }
+
+        /**
          * @brief If castling enabled, add the corresponding move to the movelist.
          *
          * @param [in] state      : Current state of the board
