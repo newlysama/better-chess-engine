@@ -80,11 +80,10 @@ namespace engine::game
     {
         if (fromPiece != Piece::KING)
         {
-            // Filter pinned pieces moves
-            Bitboard pinnedTargets = state.m_pinnedBB[state.m_sideToMove][fromSquare];
-            if (!pinnedTargets.isEmpty())
+            // A pinned piece stays on the line through its king (it can't go past the pinner, nor the king)
+            if (state.m_pinnedBB.isSet(fromSquare))
             {
-                targets &= pinnedTargets;
+                targets &= LINE_MASKS[state.m_kgSquares[state.m_sideToMove]][fromSquare];
             }
 
             // If the king is in simple check, non-king pieces can only

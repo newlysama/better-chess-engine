@@ -169,9 +169,7 @@ namespace engine::board
     {
         const Color enemyColor = this->getEnemyColor();
 
-        // Clear the pinned pieces bitboards
-        m_pinnedBB[m_sideToMove].fill(Bitboard{0ULL});
-        m_pinnedBB[enemyColor].fill(Bitboard{0ULL});
+        m_pinnedBB = Bitboard{0ULL};
 
         for (int direction = 0; direction < Direction::N_DIRECTIONS; direction++)
         {
@@ -227,8 +225,7 @@ namespace engine::board
                 }
             }
 
-            m_pinnedBB[m_sideToMove][firstSquare] =
-                BETWEEN_MASKS[m_kgSquares[m_sideToMove]][enemySquare] | Bitboard{1ULL << enemySquare};
+            m_pinnedBB.set(firstSquare);
         }
     }
 

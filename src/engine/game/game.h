@@ -44,7 +44,7 @@ namespace engine::game
         bool prevIsCheckmate = false;
 
         // State bitboards
-        core::PinnedPieces prevPinnedBB{};
+        board::Bitboard prevPinnedBB = board::Bitboard{0ULL};
         board::Bitboard prevTargetsBB = board::Bitboard{0ULL};
         board::Bitboard prevCheckersBB = board::Bitboard{0ULL};
         board::Bitboard prevBlockersBB = board::Bitboard{0ULL};

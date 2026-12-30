@@ -106,13 +106,6 @@ namespace engine::core
      */
     typedef std::array<int, core::Color::N_COLORS> KingSquares;
 
-    /**
-     * @typedef PinnedPieces
-     * @brief   2x64 array holding each team's pinned pieces bitboards
-     *          of allowed destination squares.
-     */
-    typedef std::array<core::BitboardTable, core::Color::N_COLORS> PinnedPieces;
-
     /*----------------------------------*
      *      SLIDING ATTACK TABLES       *
      *----------------------------------*/
