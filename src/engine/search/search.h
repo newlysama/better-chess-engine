@@ -138,6 +138,14 @@ namespace engine::search
         int quiescence(int ply, int alpha, int beta);
 
         /**
+         * @brief The static evaluation of the current position, from a cache of the evaluated positions : the
+         * same position is often evaluated again (by another move order, the next depth...).
+         *
+         * @return int : the evaluation, from the side to move's point of view
+         */
+        int staticEval() noexcept;
+
+        /**
          * @brief Whether the current position is a draw by repetition, 50-move rule or insufficient material.
          */
         bool isDraw() const noexcept;
@@ -191,6 +199,7 @@ namespace engine::search
         std::vector<game::MoveList> m_moveLists; // Legal moves of each position of the searched line
         std::size_t m_made = 0;                  // Number of moves made in the searched line
         TranspositionTable m_tt;                 // Positions already searched
+        std::vector<uint64_t> m_evalCache;       // Evaluated positions : the hash's high bits, the evaluation
         std::vector<uint64_t> m_hashes; // Hash of every position since the game's start (game, then searched line)
 
         std::array<std::array<game::Move, 2>, MAX_PLY> m_killers{}; // Quiet moves causing cutoffs
