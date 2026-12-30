@@ -28,7 +28,7 @@ export const endReasonSchema = z.enum([
 ]);
 export type EndReason = z.infer<typeof endReasonSchema>;
 
-export const engineLevelSchema = z.enum(["easy", "medium", "hard"]);
+export const engineLevelSchema = z.enum(["easy", "medium", "hard", "max"]);
 export type EngineLevel = z.infer<typeof engineLevelSchema>;
 
 export const playerSchema = z.object({

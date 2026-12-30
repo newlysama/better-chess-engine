@@ -19,18 +19,22 @@ namespace test
 
     TEST(EnginePlayerTest, Levels)
     {
-        for (EngineLevel level : {EngineLevel::EASY, EngineLevel::MEDIUM, EngineLevel::HARD})
+        for (EngineLevel level : {EngineLevel::EASY, EngineLevel::MEDIUM, EngineLevel::HARD, EngineLevel::MAX})
         {
             EXPECT_EQ(parseEngineLevel(toString(level)), level);
         }
         EXPECT_FALSE(parseEngineLevel("grandmaster").has_value());
         EXPECT_EQ(engineName(EngineLevel::MEDIUM), "Engine (Medium)");
+        EXPECT_EQ(engineName(EngineLevel::MAX), "Engine (Max)");
 
-        // Stronger levels search longer
-        EXPECT_EQ(limitsFor(EngineLevel::EASY).depth, 2);
-        EXPECT_LT(limitsFor(EngineLevel::MEDIUM).time, limitsFor(EngineLevel::HARD).time);
-        EXPECT_GT(randomMoveProbability(EngineLevel::EASY), 0.0);
+        // Stronger levels search deeper, and make fewer random moves
+        EXPECT_LT(limitsFor(EngineLevel::EASY).depth, limitsFor(EngineLevel::MEDIUM).depth);
+        EXPECT_GT(limitsFor(EngineLevel::HARD).nodes, 0U);
+        EXPECT_EQ(limitsFor(EngineLevel::MAX).nodes, 0U);
+        EXPECT_GT(randomMoveProbability(EngineLevel::EASY), randomMoveProbability(EngineLevel::MEDIUM));
+        EXPECT_GT(randomMoveProbability(EngineLevel::MEDIUM), 0.0);
         EXPECT_EQ(randomMoveProbability(EngineLevel::HARD), 0.0);
+        EXPECT_EQ(randomMoveProbability(EngineLevel::MAX), 0.0);
     }
 
     TEST(EnginePlayerTest, ChoosesLegalMovesAtEveryLevel)
@@ -57,7 +61,7 @@ namespace test
         std::mt19937 random(7);
         game::Game game("6k1/5ppp/8/8/8/8/8/R5K1 w - - 0 1");
 
-        EXPECT_EQ(chooseEngineMove(searcher, game, EngineLevel::MEDIUM, random)->toUci(), "a1a8");
+        EXPECT_EQ(chooseEngineMove(searcher, game, EngineLevel::HARD, random)->toUci(), "a1a8");
     }
 
     TEST(EnginePlayerTest, EasyLevelSometimesPlaysRandomMoves)

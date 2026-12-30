@@ -57,6 +57,10 @@ namespace test
         ASSERT_TRUE(opt.has_value());
         EXPECT_EQ(opt->color, Color::BLACK);
         EXPECT_EQ(opt->level, EngineLevel::HARD);
+
+        opt = parseGame({"--max"});
+        ASSERT_TRUE(opt.has_value());
+        EXPECT_EQ(opt->level, EngineLevel::MAX);
     }
 
     // Scenario: only one of them is given, the other is asked.
@@ -116,7 +120,7 @@ namespace test
     {
         EXPECT_EQ(parseGame({"--white", "--black"}).error(), "Choose one color : --white, --black or --random");
         EXPECT_EQ(parseGame({"--white", "--white"}).error(), "Choose one color : --white, --black or --random");
-        EXPECT_EQ(parseGame({"--easy", "--hard"}).error(), "Choose one level : --easy, --medium or --hard");
+        EXPECT_EQ(parseGame({"--easy", "--hard"}).error(), "Choose one level : --easy, --medium, --hard or --max");
         EXPECT_EQ(parseGame({"--fen", "a", "--fen", "b"}).error(), "Give one FEN only");
         EXPECT_FALSE(parseGame({"--pvp", "--white"}).has_value());
         EXPECT_FALSE(parseGame({"--hard", "--pvp"}).has_value());

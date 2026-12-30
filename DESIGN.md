@@ -115,7 +115,7 @@ The register is playful, a game and not a tool. Delight lives in the game itself
 - Square corners everywhere; circles only where the shape is a circle.
 - 2px ink rules draw every outline, divider and frame.
 - Jost at four weights; sizes in a small px set (13 / 15 / 17 / 19 / 24 / 40).
-- Three characters as pure shapes: Pépin (yellow triangle), Gambit (red square), Zug (blue circle).
+- Four characters as pure shapes: Pépin (yellow triangle), Gambit (red square), Zug (blue circle), Kaïssa (black diamond).
 - One screen, no scroll: long content (the move list) scrolls inside its own box.
 
 ## Colors
@@ -245,7 +245,7 @@ Native `<dialog>`: ground fill, 2px ink ring, title 24px 700, 44px close button,
 WebAudio oscillator blips, no audio files: move 520Hz 50ms, capture 330Hz 80ms, check 880 then 660Hz, end 440 then 330Hz; gain 0.15 with exponential decay. One sound per new server move (a resync is silent). Created on first gesture; the "Sound" setting turns it off; failures never break the game.
 
 ### Characters
-Engine levels as characters: easy = **Pépin** (yellow triangle, "Beginner"), medium = **Gambit** (red square, "Club player"), hard = **Zug** (blue circle, "Formidable"). Names are proper nouns, identical in every language, marked `translate="no"`. Each speaks one of two lines per event (start, capture, check, engine wins, player wins, draw), chosen by move count so a reload says the same line. Lines appear inline (`aria-live="polite"`), never in a popup.
+Engine levels as characters: easy = **Pépin** (yellow triangle, "Beginner"), medium = **Gambit** (red square, "Club player"), hard = **Zug** (blue circle, "Formidable"), max = **Kaïssa** (ink diamond, "Full strength": the engine at full strength; her shape turns to ground on an ink background). On a phone, the four level cards hide their level word (kept for screen readers). Names are proper nouns, identical in every language, marked `translate="no"`. Each speaks one of two lines per event (start, capture, check, engine wins, player wins, draw), chosen by move count so a reload says the same line. Lines appear inline (`aria-live="polite"`), never in a popup.
 
 ### i18n
 - EN and FR, same key set (tests enforce). FR when the stored choice is `fr` or `navigator.language` starts with `fr`; the choice persists in `localStorage` (`bce.locale`) and sets `<html lang>`.

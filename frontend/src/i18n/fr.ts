@@ -55,6 +55,7 @@ export const fr: Record<MessageKey, string> = {
   "level.easy": "Facile",
   "level.medium": "Moyen",
   "level.hard": "Difficile",
+  "level.max": "Max",
   "color.white": "Blancs",
   "color.black": "Noirs",
   "color.random": "Au hasard",
@@ -159,6 +160,7 @@ export const fr: Record<MessageKey, string> = {
   "character.pepin.tag": "Débutant",
   "character.gambit.tag": "Joueur de club",
   "character.zug.tag": "Redoutable",
+  "character.kaissa.tag": "Pleine puissance",
 
   // Character reactions: reaction.<id>.<event>.<n>
   "reaction.pepin.start.1": "Salut\u202F! J'essaie de ne pas renverser les pièces.",
@@ -197,4 +199,16 @@ export const fr: Record<MessageKey, string> = {
   "reaction.zug.playerWins.2": "Tu as vu plus loin. Bien joué.",
   "reaction.zug.draw.1": "Équilibre.",
   "reaction.zug.draw.2": "Aucun de nous ne cède. Bien.",
+  "reaction.kaissa.start.1": "Te voilà face à moi. Assieds-toi.",
+  "reaction.kaissa.start.2": "Toutes les parties sont à moi. Montre la tienne.",
+  "reaction.kaissa.capture.1": "Prise.",
+  "reaction.kaissa.capture.2": "Elle ne te manquera pas longtemps.",
+  "reaction.kaissa.check.1": "Échec. Tu le voyais venir.",
+  "reaction.kaissa.check.2": "Ton roi s'incline.",
+  "reaction.kaissa.engineWins.1": "Comme il en a toujours été.",
+  "reaction.kaissa.engineWins.2": "Relève-toi. Peu tiennent aussi longtemps.",
+  "reaction.kaissa.playerWins.1": "Un mortel peut donc me battre. Remarquable.",
+  "reaction.kaissa.playerWins.2": "Tu as gagné mon respect.",
+  "reaction.kaissa.draw.1": "Nulle. C'est déjà beaucoup.",
+  "reaction.kaissa.draw.2": "Égalité. Je ne m'y attendais pas.",
 };

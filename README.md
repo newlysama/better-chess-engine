@@ -4,7 +4,7 @@ A chess engine written in **C++23**, built around **bitboards** and **magic bitb
 
 > ♟️ **Play now: [better-than-chess.pro](https://better-than-chess.pro)**: create a game and send the invitation link to a friend, or play the engine. No account needed.
 
-> 🤖 **The AI**: the engine evaluates positions and searches for the best move (see [Evaluation and search](#-evaluation-and-search)). Play it on the website at three levels (easy, medium, hard), or use it in chess GUIs and engine matches through the **UCI protocol** (see [Engine (UCI)](#engine-uci)).
+> 🤖 **The AI**: the engine evaluates positions and searches for the best move (see [Evaluation and search](#-evaluation-and-search)). Play it on the website at four levels (easy, medium, hard, and max: full strength), or use it in chess GUIs and engine matches through the **UCI protocol** (see [Engine (UCI)](#engine-uci)).
 
 ---
 
@@ -84,7 +84,7 @@ A UCI build (`-Duci=true`) speaks the standard **UCI protocol** on stdin / stdou
 
 ### 🖥️ Playable console interface
 A console mode (`-Dconsole=true`) renders the board with colored Unicode pieces inside an ASCII grid, and lets you play against the engine (or two human players against each other, with `--pvp`):
-- Your color (white, black or random) and the engine's level (easy, medium or hard), asked at startup or given as options (`--white --easy`)
+- Your color (white, black or random) and the engine's level (easy, medium, hard or max), asked at startup or given as options (`--white --easy`)
 - Moves entered as "from square + to square", e.g. `A2B3`
 - Undo the last move (`U`), and the engine's answer
 - Claim (against the engine) or offer (to the other player) a draw after the 50-move rule (`draw`)
@@ -95,7 +95,7 @@ A console mode (`-Dconsole=true`) renders the board with colored Unicode pieces 
 ### 🌐 Online game server
 A server mode (`-Dserver=true`) lets anyone play online, with **JSON over WebSocket** (Boost.Beast), from the [web interface](#web-interface), the console (`--connect`, see [How to play online](#how-to-play-online)) or any WebSocket client:
 - Create a room and share its **invitation code**; the second player joins with it and the game starts
-- Or play **against the engine** (easy, medium or hard), which searches its moves on a pool of threads, away from the network thread
+- Or play **against the engine** (easy, medium, hard or max), which searches its moves on a pool of threads, away from the network thread
 - **Spectate** any game with the same code
 - Server-authoritative moves (UCI notation), resignation, draw offers and claims
 - Reconnection with a session token: a disconnected player keeps their seat
@@ -356,7 +356,7 @@ The options accepted by the `chess` executable depend on how it was built:
 |---|---|
 | *(none)*: start a game against the engine, asking your color and its level (or the server, in server-only builds) | `-Dconsole=true` builds |
 | `--white`, `--black` or `--random`: your color against the engine | `-Dconsole=true` builds |
-| `--easy`, `--medium` or `--hard`: the engine's level | `-Dconsole=true` builds |
+| `--easy`, `--medium`, `--hard` or `--max`: the engine's level | `-Dconsole=true` builds |
 | `--pvp`: two players on the same console, no engine | `-Dconsole=true` builds |
 | `--fen <fen>`: start from a position, with any of the options above | `-Dconsole=true` builds |
 | `--server`: start the online server (optional in server-only builds, which always start it) | `-Dserver=true` builds |
@@ -681,6 +681,7 @@ bestmove g1f3
 | `go` | `wtime`, `btime`, `winc`, `binc`, `movestogo`, `movetime`, `depth`, `nodes`, `infinite`; `ponder` and `searchmoves` are ignored |
 | `stop` | Yes, also during `go infinite` (the best move is only sent after `stop`) |
 | `setoption name Hash value <MiB>` | Transposition table size, 1 to 1024 MiB (default 16) |
+| `setoption name Level value <level>` | Plays like the website's level: `easy`, `medium`, `hard`, `max`, or `none` (default: full strength, with the clock). A level uses its own limits and ignores the clock |
 | `d` | Not UCI: prints the current position's FEN (`info string fen ...`) |
 
 **Time management**: with `movetime`, the engine uses that time minus 30 ms (kept for the communication with the GUI). With a clock, it aims at the remaining time divided by the moves to go (30 if unknown), plus 3/4 of the increment: no new depth starts past that target, scaled from 75 % (a stable best move) to 150 % (a best move that just changed). A search in progress is stopped at 3 times the target, never more than the remaining time minus 30 ms. Errors (invalid position, unknown command...) are reported as `info string` lines, and leave the engine's state unchanged.
@@ -704,13 +705,16 @@ To estimate its strength, `scripts/strength.sh` plays it against Stockfish limit
 
 ## How to play (in the console)
 
-By default, you play against the engine. The program asks your color (`white`, `black` or `random`) and the engine's level (`easy`, `medium` or `hard`), unless the options gave them (`--white --easy`, see [Usage](#usage)):
+By default, you play against the engine. The program asks your color (`white`, `black` or `random`) and the engine's level (`easy`, `medium`, `hard` or `max`), unless the options gave them (`--white --easy`, see [Usage](#usage)):
 
 | Level | How the engine plays |
 |---|---|
-| Easy | A shallow search (depth 2), and a random move one time out of five |
-| Medium | 0.5 s per move |
-| Hard | 1.5 s per move |
+| Easy | About 1000 Elo: a 1-ply search, and a random move one time out of five |
+| Medium | About 1500 Elo: a 3-ply search, and a random move 6 % of the time |
+| Hard | About 2000 Elo: 8,000 nodes per move |
+| Max | Full strength: about 1 s per move (1.5 s at most) |
+
+The levels are calibrated against Stockfish limited by `UCI_Elo`, at 60+0.6, 100 games each (`ENGINE_OPTIONS="option.Level=hard" TC=60+0.6 scripts/strength.sh . 2000`): a rough measure (±70 Elo), not a human rating. Depths and nodes, not times: a level plays as well on a slow server as on a fast machine.
 
 Then the board is displayed. The engine plays its moves by itself (first, if it has White), and the program waits for yours:
 

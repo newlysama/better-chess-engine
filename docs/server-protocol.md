@@ -49,7 +49,7 @@ A disconnected player keeps their seat. The opponent sees `"connected": false` u
 |---|---|---|
 | `color` | `"white"`, `"black"`, `"random"` | `"random"` |
 | `opponent` | `"human"`, `"ai"` (the engine) | `"human"` |
-| `level` | `"easy"`, `"medium"`, `"hard"` (only with `"opponent": "ai"`) | `"medium"` |
+| `level` | `"easy"`, `"medium"`, `"hard"`, `"max"` (only with `"opponent": "ai"`) | `"medium"` |
 
 Answer: `room_joined` (with the 6-character invitation code), then `state`.
 
@@ -59,9 +59,10 @@ With `"opponent": "ai"`, the engine takes the other seat and the game starts at 
 
 | Level | The engine |
 |---|---|
-| `easy` | Searches 2 plies deep, and plays a random legal move 20% of the time |
-| `medium` | Searches 0.5 s per move |
-| `hard` | Searches 1.5 s per move |
+| `easy` | About 1000 Elo: searches 1 ply deep, and plays a random legal move 20% of the time |
+| `medium` | About 1500 Elo: searches 3 plies deep, and plays a random legal move 6% of the time |
+| `hard` | About 2000 Elo: searches 8,000 nodes per move |
+| `max` | Full strength: searches about 1 s per move (1.5 s at most) |
 
 The engine refuses draw offers (`offer_draw` is answered with an error), but a player can still claim a draw (`claim_draw`). A room against the engine can be watched like any other. The number of running games against the engine is limited (32): beyond it, `create_room` is answered with an error.
 

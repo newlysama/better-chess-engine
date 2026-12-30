@@ -32,9 +32,9 @@ test.describe("Playing the engine", () => {
 
   test("shows that it is thinking", async ({ newPlayer }) => {
     const alice = await newPlayer("alice");
-    await alice.home.playEngine("Hard", "Black");
+    await alice.home.playEngine("Max", "Black");
 
-    // The hard level thinks 1.5 s per move
+    // The max level thinks about 1 s per move (the others answer at once)
     await alice.game.expectStatus("The engine is thinking…");
     await alice.game.expectStatus("Your turn");
   });
