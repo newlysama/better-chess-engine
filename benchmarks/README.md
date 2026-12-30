@@ -20,6 +20,7 @@ Development machine: AMD Ryzen 7 7700X (8 cores, 16 threads), Debian 13, clang 1
 | [1.1.0](v1.1.0/) | 1,707 M nodes/s | 3.98 M nodes/s | 48,571,324 | [vs Stockfish](v1.1.0/strength.md) |
 | [1.2.0](v1.2.0/) | 1,692 M nodes/s | 3.99 M nodes/s | 48,571,324 | same engine as 1.1.0 |
 | [1.3.0](v1.3.0/) | 1,684 M nodes/s | 3.60 M nodes/s | 1,082,901 | [vs Stockfish](v1.3.0/strength.md), and the levels |
+| [1.3.1](v1.3.1/) | 1,659 M nodes/s | 3.67 M nodes/s | 1,082,901 | same engine as 1.3.0 |
 
 Notes:
 - 1.0.0 was measured with the benchmark code of 1.1.0, built on the 1.0.0 engine, so that both versions run the same benchmark. Both count exactly the same nodes on every position.
