@@ -64,7 +64,7 @@ namespace server::core
      * Client -> server :
      * - hello       : {"token"?: string, "name"?: string}
      * - create_room : {"color"?: "white" | "black" | "random", "opponent"?: "human" | "ai",
-     *                  "level"?: "easy" | "medium" | "hard"}
+     *                  "level"?: "easy" | "medium" | "hard" | "max"}
      * - join_room   : {"code": string, "as"?: "player" | "spectator"}
      * - leave_room, resign, offer_draw, accept_draw, decline_draw, claim_draw : {}
      * - move        : {"uci": string}

@@ -107,6 +107,21 @@ namespace engine::game
         }
 
         /**
+         * @brief Make a null move : the side to move passes its turn (used by the search's null move pruning).
+         * Never legal in a game, and never made when in check.
+         *
+         * @param [out] unmakeInfo : Where to save the previous state
+         */
+        void makeNullMove(UnmakeInfo& unmakeInfo) noexcept;
+
+        /**
+         * @brief Unmake a null move. The legal moves list is not restored.
+         *
+         * @param [in] unmakeInfo : The state saved when the null move was made
+         */
+        void unmakeNullMove(const UnmakeInfo& unmakeInfo) noexcept;
+
+        /**
          * @brief Unmake a move (used in move simulation). The legal moves list is not restored.
          *
          * @param [in] move       : The move to unmake
@@ -229,7 +244,19 @@ namespace engine::game
          */
         inline uint64_t getHash() const noexcept
         {
-            return m_state.m_hash ^ this->getEnPassantHash();
+            return m_state.m_hash ^ getEnPassantHash(m_state, m_moveList);
+        }
+
+        /**
+         * @brief Get the Zobrist hash of the current position, given its legal moves (for a search keeping
+         * its own lists).
+         *
+         * @param [in] moves : the legal moves of the current position
+         * @return uint64_t : the position's hash
+         */
+        inline uint64_t getHash(const MoveList& moves) const noexcept
+        {
+            return m_state.m_hash ^ getEnPassantHash(m_state, moves);
         }
 
         /**
@@ -240,7 +267,7 @@ namespace engine::game
          */
         inline uint64_t computeHash() const noexcept
         {
-            return m_state.computeHash() ^ this->getEnPassantHash();
+            return m_state.computeHash() ^ getEnPassantHash(m_state, m_moveList);
         }
 
         board::State m_state;      // Game's state
@@ -269,25 +296,7 @@ namespace engine::game
             // Save current state infos
             if constexpr (SAVE_STATE)
             {
-                unmakeInfo->prevHash = m_state.m_hash;
-
-                unmakeInfo->capPiece = Piece::UNKNOWN_PIECE;
-                unmakeInfo->capColor = Color::UNKNOWN_COLOR;
-                unmakeInfo->capSquare = -1;
-
-                unmakeInfo->prevCastlingRights = m_state.m_castlingRights;
-                unmakeInfo->prevEpSquare = m_state.m_epSquare;
-                unmakeInfo->prevHalfMoveClock = m_state.m_halfMoveClock;
-                unmakeInfo->prevFullMoveClock = m_state.m_fullMoveClock;
-
-                unmakeInfo->prevIsChecked = m_state.m_isChecked;
-                unmakeInfo->prevIsDoubleCheked = m_state.m_isDoubleChecked;
-                unmakeInfo->prevIsCheckmate = m_state.m_isCheckMate;
-
-                unmakeInfo->prevPinnedBB = m_state.m_pinnedBB;
-                unmakeInfo->prevTargetsBB = m_state.m_targetsBB;
-                unmakeInfo->prevBlockersBB = m_state.m_blockersBB;
-                unmakeInfo->prevCheckersBB = m_state.m_checkersBB;
+                this->saveState(*unmakeInfo);
             }
 
             Color enemyColor = m_state.getEnemyColor();
@@ -348,6 +357,41 @@ namespace engine::game
         }
 
         /**
+         * @brief Save the parts of the state a move changes, to restore them when unmaking it.
+         *
+         * @param [out] unmakeInfo : Where to save them
+         */
+        inline void saveState(UnmakeInfo& unmakeInfo) const noexcept
+        {
+            unmakeInfo.prevHash = m_state.m_hash;
+
+            unmakeInfo.capPiece = core::Piece::UNKNOWN_PIECE;
+            unmakeInfo.capColor = core::Color::UNKNOWN_COLOR;
+            unmakeInfo.capSquare = -1;
+
+            unmakeInfo.prevCastlingRights = m_state.m_castlingRights;
+            unmakeInfo.prevEpSquare = m_state.m_epSquare;
+            unmakeInfo.prevHalfMoveClock = m_state.m_halfMoveClock;
+            unmakeInfo.prevFullMoveClock = m_state.m_fullMoveClock;
+
+            unmakeInfo.prevIsChecked = m_state.m_isChecked;
+            unmakeInfo.prevIsDoubleCheked = m_state.m_isDoubleChecked;
+            unmakeInfo.prevIsCheckmate = m_state.m_isCheckMate;
+
+            unmakeInfo.prevPinnedBB = m_state.m_pinnedBB;
+            unmakeInfo.prevTargetsBB = m_state.m_targetsBB;
+            unmakeInfo.prevBlockersBB = m_state.m_blockersBB;
+            unmakeInfo.prevCheckersBB = m_state.m_checkersBB;
+        }
+
+        /**
+         * @brief Restore the parts of the state saved by saveState() (the pieces are restored by the caller).
+         *
+         * @param [in] unmakeInfo : The saved state
+         */
+        void restoreState(const UnmakeInfo& unmakeInfo) noexcept;
+
+        /**
          * @brief Load a position from FEN notation, and reset the game's history.
          *
          * @param [in] fenNotation : FEN string
@@ -358,9 +402,11 @@ namespace engine::game
          * @brief Get the hash of the en passant file, if an en passant capture is legal (0 otherwise).
          * Positions only differ by their en passant square if the capture is actually possible.
          *
+         * @param [in] state : the position
+         * @param [in] moves : its legal moves
          * @return uint64_t : the en passant part of the position's hash
          */
-        uint64_t getEnPassantHash() const noexcept;
+        static uint64_t getEnPassantHash(const board::State& state, const MoveList& moves) noexcept;
 
         /**
          * @brief Count how many times the current position occurred in the game.

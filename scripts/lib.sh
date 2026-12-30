@@ -61,11 +61,19 @@ build_engine() {
     echo "$build/src/main/chess"
 }
 
-# A binary path as is, or a git ref built as a UCI engine
+# A binary path as is, or a git ref built as a UCI engine. The working tree's binary (".") is copied aside,
+# so that rebuilding the working tree during a match doesn't replace it.
 #   uci_engine <binary|ref>
 uci_engine() {
     if [[ -x "$1" && -f "$1" ]]; then
         realpath "$1"
+    elif [[ "$1" == "." ]]; then
+        local binary snapshot
+        binary="$(build_engine . -Duci=true)"
+        snapshot="$TOOLS_DIR/snapshots/$(date +%Y%m%d-%H%M%S)-$$"
+        mkdir -p "$snapshot"
+        cp "$binary" "$snapshot/chess"
+        echo "$snapshot/chess"
     else
         build_engine "$1" -Duci=true
     fi

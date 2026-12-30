@@ -1,5 +1,5 @@
 /**
- * Home 3D scene: a Bauhaus chess set on a table, with the three engine characters beside it.
+ * Home 3D scene: a Bauhaus chess set on a table, with the four engine characters beside it.
  * Decorative only (aria-hidden). Lazy-load this module: it pulls in three.
  */
 import { useEffect, useRef } from "react";
@@ -15,6 +15,7 @@ import {
   Mesh,
   MeshStandardMaterial,
   NearestFilter,
+  OctahedronGeometry,
   PCFShadowMap,
   PerspectiveCamera,
   PlaneGeometry,
@@ -97,15 +98,19 @@ function buildScene() {
     world.add(m);
   }
 
-  // The three engine characters wait in a row in front of the board, easy to hard
+  // The four engine characters wait in a row in front of the board, easy to max
   const pepin = new Mesh(new ConeGeometry(0.5, 1.15, 48), yellow);
-  pepin.position.set(-2.4, 0.575, 5.6);
+  pepin.position.set(-2.85, 0.575, 5.6);
   const gambit = new Mesh(new BoxGeometry(0.8, 0.8, 0.8), red);
-  gambit.position.set(0, 0.4, 5.6);
+  gambit.position.set(-0.95, 0.4, 5.6);
   gambit.rotation.y = 0.35;
   const zug = new Mesh(new SphereGeometry(0.44, 48, 32), blue);
-  zug.position.set(2.4, 0.44, 5.6);
-  for (const c of [pepin, gambit, zug]) {
+  zug.position.set(0.95, 0.44, 5.6);
+  const kaissa = new Mesh(new OctahedronGeometry(0.45), blackPiece);
+  kaissa.scale.y = 1.6; // A tall diamond: a plain octahedron reads as a cube from the camera
+  kaissa.position.set(2.85, 0.72, 5.6);
+  kaissa.rotation.y = 0.35;
+  for (const c of [pepin, gambit, zug, kaissa]) {
     c.castShadow = true;
     c.receiveShadow = true;
     world.add(c);

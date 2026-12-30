@@ -21,14 +21,21 @@ namespace engine::search
 
         switch (level)
         {
+        // Depths and nodes, not times : the levels are as strong on a slow server as on a fast one
         case EngineLevel::EASY:
-            limits.depth = 2;
-            limits.time = 200ms;
+            limits.depth = 1;
+            limits.time = 1000ms;
             break;
         case EngineLevel::MEDIUM:
-            limits.time = 500ms;
+            limits.depth = 3;
+            limits.time = 1000ms;
             break;
         case EngineLevel::HARD:
+            limits.nodes = 8'000;
+            limits.time = 1000ms;
+            break;
+        case EngineLevel::MAX:
+            limits.softTime = 1000ms;
             limits.time = 1500ms;
             break;
         }
@@ -38,7 +45,15 @@ namespace engine::search
 
     double randomMoveProbability(EngineLevel level) noexcept
     {
-        return level == EngineLevel::EASY ? 0.2 : 0.0;
+        switch (level)
+        {
+        case EngineLevel::EASY:
+            return 0.2;
+        case EngineLevel::MEDIUM:
+            return 0.06;
+        default:
+            return 0.0;
+        }
     }
 
     std::optional<engine::game::Move> chooseEngineMove(Searcher& searcher, const engine::game::Game& game,
@@ -51,7 +66,7 @@ namespace engine::search
             return std::nullopt;
         }
 
-        // The easy level makes mistakes : sometimes, any legal move
+        // The weaker levels make mistakes : sometimes, any legal move
         std::bernoulli_distribution blunder(randomMoveProbability(level));
         if (blunder(random))
         {
@@ -73,6 +88,8 @@ namespace engine::search
             return EngineLevel::MEDIUM;
         if (text == "hard")
             return EngineLevel::HARD;
+        if (text == "max")
+            return EngineLevel::MAX;
         return std::nullopt;
     }
 
@@ -86,6 +103,8 @@ namespace engine::search
             return "medium";
         case EngineLevel::HARD:
             return "hard";
+        case EngineLevel::MAX:
+            return "max";
         }
         return "unknown";
     }
@@ -100,6 +119,8 @@ namespace engine::search
             return "Engine (Medium)";
         case EngineLevel::HARD:
             return "Engine (Hard)";
+        case EngineLevel::MAX:
+            return "Engine (Max)";
         }
         return "Engine";
     }

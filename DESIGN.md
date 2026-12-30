@@ -115,7 +115,7 @@ The register is playful, a game and not a tool. Delight lives in the game itself
 - Square corners everywhere; circles only where the shape is a circle.
 - 2px ink rules draw every outline, divider and frame.
 - Jost at four weights; sizes in a small px set (13 / 15 / 17 / 19 / 24 / 40).
-- Three characters as pure shapes: Pépin (yellow triangle), Gambit (red square), Zug (blue circle).
+- Four characters as pure shapes: Pépin (yellow triangle), Gambit (red square), Zug (blue circle), Kaïssa (black diamond).
 - One screen, no scroll: long content (the move list) scrolls inside its own box.
 
 ## Colors
@@ -127,15 +127,19 @@ Three Bauhaus primaries on a warm off-white, each with one job.
 - **Pressed Red** (`act-press`): hover state of every red button. Not a fill on its own.
 
 ### Secondary
-- **Bauhaus Blue** (`end`): the end of a game. The finished game paints a full-bleed blue field; the draw-offer panel; small spinning "waiting" squares; the board square focus outline. Zug's colour. Text on it is ground.
+- **Bauhaus Blue** (`end`): the end of a game. The finished game paints a full-bleed blue field; the draw-offer panel; small spinning "waiting" squares; the board square focus outline. Zug's colour. Text on it is paper.
 
 ### Tertiary
-- **Signal Yellow** (`mark`): the last move (55 % fill plus a 2px inset ink outline), the selected square (full fill), the active move underline in the move list, the "Browsing history" and "disconnected" chips, the win triangle, text selection (50 %). Pépin's colour. Text on it is always ink.
+- **Signal Yellow** (`mark`): the last move (55 % fill plus a 2px inset ink outline), the selected square (full fill), the active move underline in the move list, the "Browsing history" and "disconnected" chips, the win triangle, text selection (50 %). Pépin's colour. Text on it is always coal.
 
 ### Neutral
-- **Ground** (`ground`): page background, text on ink, blue and red fields, white-piece fill.
-- **Ink** (`ink`): text, every rule and outline, selected tiles and segments, the player bar of the side to move, the connection banner, backdrops (`ink` at 50 %), hover tint (`ink` at 5 %), press tint (`ink` at 10 %).
+- **Ground** (`ground`): page background, text on ink, white-piece fill.
+- **Ink** (`ink`): text, every rule and outline, selected tiles and segments, the player bar of the side to move, the connection banner, hover tint (`ink` at 5 %), press tint (`ink` at 10 %).
 - **Light Square / Dark Square** (`sq-light`, `sq-dark`): board squares only (and the light chip behind captured-material pieces). The 3D scene uses the same two values.
+- **Paper / Coal** (`paper`, `coal`): the off-white and the black that never change with the theme. Paper is the text on the red and blue fields, coal the text on yellow; the side squares of the player bars (white is paper, black is coal); dialog backdrops (`coal` at 50 %).
+
+### Dark theme
+A setting (Auto, Light, Dark; Auto follows the system) swaps only the neutrals: ground becomes a dark grey (`#313338`) and ink a light grey (`#f2f3f5`). The primaries, paper, coal, the board squares and the 3D scene keep their colours. An inline script in `index.html` sets `data-theme` on `<html>` before the first paint, so a dark page never flashes light. The accessibility E2E test runs axe in both themes.
 
 ### Named Rules
 **The One Job Rule.** Red acts, blue ends, yellow marks. Never use red for decoration, blue for an action outside the end field, or yellow for anything that is not "this one, now".
@@ -245,7 +249,7 @@ Native `<dialog>`: ground fill, 2px ink ring, title 24px 700, 44px close button,
 WebAudio oscillator blips, no audio files: move 520Hz 50ms, capture 330Hz 80ms, check 880 then 660Hz, end 440 then 330Hz; gain 0.15 with exponential decay. One sound per new server move (a resync is silent). Created on first gesture; the "Sound" setting turns it off; failures never break the game.
 
 ### Characters
-Engine levels as characters: easy = **Pépin** (yellow triangle, "Beginner"), medium = **Gambit** (red square, "Club player"), hard = **Zug** (blue circle, "Formidable"). Names are proper nouns, identical in every language, marked `translate="no"`. Each speaks one of two lines per event (start, capture, check, engine wins, player wins, draw), chosen by move count so a reload says the same line. Lines appear inline (`aria-live="polite"`), never in a popup.
+Engine levels as characters: easy = **Pépin** (yellow triangle, "Beginner"), medium = **Gambit** (red square, "Club player"), hard = **Zug** (blue circle, "Formidable"), max = **Kaïssa** (ink diamond, "Full strength": the engine at full strength; her shape turns to ground on an ink background). On a phone, the four level cards hide their level word (kept for screen readers). Names are proper nouns, identical in every language, marked `translate="no"`. Each speaks one of two lines per event (start, capture, check, engine wins, player wins, draw), chosen by move count so a reload says the same line. Lines appear inline (`aria-live="polite"`), never in a popup.
 
 ### i18n
 - EN and FR, same key set (tests enforce). FR when the stored choice is `fr` or `navigator.language` starts with `fr`; the choice persists in `localStorage` (`bce.locale`) and sets `<html lang>`.

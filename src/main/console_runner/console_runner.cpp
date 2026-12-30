@@ -240,7 +240,7 @@ namespace console_runner
     std::optional<EngineLevel> ConsoleRunner::askLevel() const noexcept
     {
         std::string input;
-        std::print("Engine level, easy, medium or hard ? ");
+        std::print("Engine level, easy, medium, hard or max ? ");
 
         while (true)
         {
@@ -256,7 +256,7 @@ namespace console_runner
                 return level;
             }
 
-            std::print("Invalid level: [{}], please enter easy, medium or hard : ", input);
+            std::print("Invalid level: [{}], please enter easy, medium, hard or max : ", input);
         }
     }
 

@@ -80,6 +80,36 @@ namespace engine::game
         }
 
         /**
+         * @brief Make a null move in a game (the side to move passes), saving its previous state and legal moves list.
+         *
+         * @param [in, out] game : the game to make the null move in (its side to move must not be in check)
+         */
+        inline void makeNullMove(Game& game) noexcept
+        {
+            assert(m_size < MAX_PLY && "SearchStack overflow: exploration is deeper than MAX_PLY");
+
+            m_moveListStack[m_size] = game.m_moveList;
+            game.makeNullMove(m_unmakeStack[m_size]);
+
+            m_size++;
+        }
+
+        /**
+         * @brief Unmake the last null move made in a game, restoring its previous state and legal moves list.
+         *
+         * @param [in, out] game : the game to unmake the null move in
+         */
+        inline void unmakeNullMove(Game& game) noexcept
+        {
+            assert(m_size > 0 && "SearchStack underflow: no move to unmake");
+
+            m_size--;
+
+            game.unmakeNullMove(m_unmakeStack[m_size]);
+            game.m_moveList = m_moveListStack[m_size];
+        }
+
+        /**
          * @brief Get the number of moves currently made.
          *
          * @return std::size_t : the stack's size

@@ -620,4 +620,36 @@ namespace test
         EXPECT_FALSE(game.m_state.m_isCheckMate);
     }
 
+    // ---------------------------------------------------------------------
+    // CHECK STATE (computed without generating the moves)
+    // ---------------------------------------------------------------------
+
+    // Scenario: computeCheckState finds the same checks as the move generation, for every kind of checker.
+    TEST(MoveGen, CheckState_matchesTheMoveGeneration)
+    {
+        const char* fens[] = {
+            "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1", // No check
+            "4k3/8/8/8/8/8/3p4/4K3 w - - 0 1",                          // Pawn
+            "4k3/8/8/8/8/5n2/8/4K3 w - - 0 1",                          // Knight
+            "4k3/8/8/8/1b6/8/8/4K3 w - - 0 1",                          // Bishop
+            "4k3/8/8/8/8/8/8/r3K3 w - - 0 1",                           // Rook
+            "4k3/4q3/8/8/8/8/8/4K3 w - - 0 1",                          // Queen, from afar
+            "4k3/4r3/8/8/8/5n2/8/4K3 w - - 0 1",                        // Double check
+            "4k3/4r3/8/8/8/8/4P3/4K3 w - - 0 1",                        // Blocked : no check
+            "4K3/8/8/8/8/8/8/4k2R b - - 0 1",                           // Black in check
+        };
+
+        for (const char* fen : fens)
+        {
+            Game game{fen};
+            State state = game.m_state;
+            state.m_isChecked = !state.m_isChecked;
+            state.m_isDoubleChecked = !state.m_isDoubleChecked;
+
+            state.computeCheckState();
+
+            EXPECT_EQ(state.m_isChecked, game.m_state.m_isChecked) << fen;
+            EXPECT_EQ(state.m_isDoubleChecked, game.m_state.m_isDoubleChecked) << fen;
+        }
+    }
 } // namespace test

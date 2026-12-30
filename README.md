@@ -4,7 +4,7 @@ A chess engine written in **C++23**, built around **bitboards** and **magic bitb
 
 > ♟️ **Play now: [better-than-chess.pro](https://better-than-chess.pro)**: create a game and send the invitation link to a friend, or play the engine. No account needed.
 
-> 🤖 **The AI**: the engine evaluates positions and searches for the best move (see [Evaluation and search](#-evaluation-and-search)). Play it on the website at three levels (easy, medium, hard), or use it in chess GUIs and engine matches through the **UCI protocol** (see [Engine (UCI)](#engine-uci)).
+> 🤖 **The AI**: the engine evaluates positions and searches for the best move (see [Evaluation and search](#-evaluation-and-search)). Play it on the website at four levels (easy, medium, hard, and max: full strength), or use it in chess GUIs and engine matches through the **UCI protocol** (see [Engine (UCI)](#engine-uci)).
 
 ---
 
@@ -49,7 +49,7 @@ The engine generates legal moves piece by piece (pawns, knights, bishops, rooks,
 The board state continuously computes squares attacked by the opponent, pieces giving check to the king, blocking squares against a check from a sliding piece, and the allowed destinations for each pinned piece — ensuring only strictly legal moves are generated.
 
 ### ↩️ Make / unmake system with a search stack
-When exploring positions (perft, and later search), every move made through a `SearchStack` saves the previous state needed to undo it: castling rights, en passant square, move counters, check-related flags, captured piece, legal moves list, etc. This stack (up to 256 plies deep from the exploration's root) allows instant move undo without recomputing the position. Each exploration thread owns its own `SearchStack`.
+When exploring positions with perft, every move made through a `SearchStack` saves the previous state needed to undo it: castling rights, en passant square, move counters, check-related flags, captured piece, legal moves list, etc. This stack (up to 256 plies deep from the exploration's root) allows instant move undo without recomputing the position. Each exploration thread owns its own `SearchStack`. The search keeps the same undo information, plus one legal moves list per ply, generated only when a node needs its moves (most quiescence nodes stop before).
 
 ### 🎯 Game history and end of game detection
 Moves actually played in a game go through `Game::playMove` / `Game::playUciMove`, which validate them and record them in an unbounded history (`Game::undoMove` replays the game from its starting position). The game status is computed after each move:
@@ -66,21 +66,25 @@ Moves can be converted to and from **UCI** notation (`e2e4`, `e7e8q`), with expl
 
 ### 🤖 Evaluation and search
 The engine can find the best move of a position (`src/engine/search/`), the first building block of the AI:
-- **Evaluation** (`evaluate`): material and piece-square tables (PeSTO), with middle game and end game values blended according to the material left (tapered evaluation)
-- **Search** (`Searcher`): negamax with alpha-beta pruning (principal variation search), iterative deepening, quiescence search on captures and promotions, check extension
-- **Move ordering**: transposition table move, captures by MVV-LVA, promotions, killer moves, history heuristic
-- **Transposition table**: fixed size cache of the searched positions, indexed by the incremental Zobrist hash
+- **Evaluation** (`evaluate`): material and piece-square tables (PeSTO), with middle game and end game values blended according to the material left (tapered evaluation), plus:
+  - **pieces**: bishop pair, rooks on open and semi-open files, mobility (squares a piece can go to, not counting the ones attacked by enemy pawns)
+  - **king safety**: pawn shield in front of the castled king, and a danger growing with the square of the attacks on the squares around the king (from two attackers)
+- **Search** (`Searcher`): negamax with alpha-beta pruning (principal variation search), iterative deepening with aspiration windows, quiescence search on captures and promotions (with delta pruning), check extension
+- **Selectivity**: null move pruning, late move reductions, reverse futility and futility pruning: unpromising moves are searched shallower, or not at all, to search the others deeper
+- **Move ordering**: transposition table move, captures by MVV-LVA, promotions, killer moves, history heuristic; captures losing material, by static exchange evaluation (SEE), come last and are skipped in the quiescence search
+- **Transposition table**: fixed size cache of the searched positions, indexed by the incremental Zobrist hash, in buckets of 4 entries (one cache line). A new position replaces the least useful entry: empty, then from an older search, then shallower
+- **Time management**: a target time, scaled by the best move's stability (more time when it keeps changing, less when it doesn't), past which no new depth starts, and a hard limit that stops the search
 - **Draws**: repetitions (including the game's history), 50-move rule, insufficient material
 - **Limits**: depth, time, number of nodes, or `stop()` from another thread; a legal move is always returned
 
-For reference, it reaches depth 8 from the starting position in 1 second (about 4 million nodes per second, on the development machine).
+For reference, it reaches depth 14 from the starting position in 1 second, on the development machine (depth 8 in 1.2.0, before selectivity).
 
 ### ♞ UCI protocol
 A UCI build (`-Duci=true`) speaks the standard **UCI protocol** on stdin / stdout, so the engine can be used in chess GUIs (Cute Chess, Arena, En Croissant...) and played against other engines with match tools (fastchess, cutechess-cli), to measure its strength. See [Engine (UCI)](#engine-uci).
 
 ### 🖥️ Playable console interface
 A console mode (`-Dconsole=true`) renders the board with colored Unicode pieces inside an ASCII grid, and lets you play against the engine (or two human players against each other, with `--pvp`):
-- Your color (white, black or random) and the engine's level (easy, medium or hard), asked at startup or given as options (`--white --easy`)
+- Your color (white, black or random) and the engine's level (easy, medium, hard or max), asked at startup or given as options (`--white --easy`)
 - Moves entered as "from square + to square", e.g. `A2B3`
 - Undo the last move (`U`), and the engine's answer
 - Claim (against the engine) or offer (to the other player) a draw after the 50-move rule (`draw`)
@@ -91,7 +95,7 @@ A console mode (`-Dconsole=true`) renders the board with colored Unicode pieces 
 ### 🌐 Online game server
 A server mode (`-Dserver=true`) lets anyone play online, with **JSON over WebSocket** (Boost.Beast), from the [web interface](#web-interface), the console (`--connect`, see [How to play online](#how-to-play-online)) or any WebSocket client:
 - Create a room and share its **invitation code**; the second player joins with it and the game starts
-- Or play **against the engine** (easy, medium or hard), which searches its moves on a pool of threads, away from the network thread
+- Or play **against the engine** (easy, medium, hard or max), which searches its moves on a pool of threads, away from the network thread
 - **Spectate** any game with the same code
 - Server-authoritative moves (UCI notation), resignation, draw offers and claims
 - Reconnection with a session token: a disconnected player keeps their seat
@@ -122,14 +126,15 @@ Scripts in `scripts/` record each version's results in `benchmarks/`, test engin
 Engine tests (GoogleTest, `test_engine`) cover:
 - FEN parsing (`test_fen_constructor.cpp`) and export (`test_fen_export.cpp`)
 - Make/unmake symmetry through the search stack (`test_make_unmake.cpp`)
-- Incremental Zobrist hash, checked against the hash computed from scratch at every node of perft trees (`test_hash.cpp`)
-- Evaluation: balance, symmetry between a position and its mirror, material (`test_evaluation.cpp`)
-- Search: mates in 1 and 2, tactics, draws by insufficient material and repetition, legal principal variations, depth, time and nodes limits, stop from another thread (`test_search.cpp`)
+- Incremental Zobrist hash, checked against the hash computed from scratch at every node of perft trees, null moves included (`test_hash.cpp`)
+- Evaluation: balance, symmetry between a position and its mirror, material, bishop pair, rooks on open files, mobility, king attacks and pawn shield (`test_evaluation.cpp`)
+- Search: mates in 1 and 2, tactics, draws by insufficient material and repetition, legal principal variations, depth, time and nodes limits, stop from another thread, transposition table buckets and replacement (`test_search.cpp`)
+- Static exchange evaluation: winning, losing and equal captures, x-rays, the king recapturing last, en passant (`test_see.cpp`)
 - The engine as a player: levels, chosen moves (`test_engine_player.cpp`)
 - Benchmarks: perft counts, parallel perft, the search's deterministic node count (`test_benchmark.cpp`)
 - UCI move notation (`test_uci.cpp`)
 - Game history, undo and end of game detection (`test_game_status.cpp`)
-- Move generation (`test_movegen.cpp`)
+- Move generation, and the check state computed without it (`test_movegen.cpp`)
 - Perft-based validation with detailed per-move-type counters — captures, castles, en passant, promotions, checks (`test_perft.cpp`)
 
 UCI tests (GoogleTest, `test_uci`) cover the protocol: `go` parameters and time management, `position` parsing, `info` lines (centipawns and mates), and the engine's answers (handshake, searches, `go infinite` / `stop`, `quit`, errors).
@@ -351,7 +356,7 @@ The options accepted by the `chess` executable depend on how it was built:
 |---|---|
 | *(none)*: start a game against the engine, asking your color and its level (or the server, in server-only builds) | `-Dconsole=true` builds |
 | `--white`, `--black` or `--random`: your color against the engine | `-Dconsole=true` builds |
-| `--easy`, `--medium` or `--hard`: the engine's level | `-Dconsole=true` builds |
+| `--easy`, `--medium`, `--hard` or `--max`: the engine's level | `-Dconsole=true` builds |
 | `--pvp`: two players on the same console, no engine | `-Dconsole=true` builds |
 | `--fen <fen>`: start from a position, with any of the options above | `-Dconsole=true` builds |
 | `--server`: start the online server (optional in server-only builds, which always start it) | `-Dserver=true` builds |
@@ -676,9 +681,10 @@ bestmove g1f3
 | `go` | `wtime`, `btime`, `winc`, `binc`, `movestogo`, `movetime`, `depth`, `nodes`, `infinite`; `ponder` and `searchmoves` are ignored |
 | `stop` | Yes, also during `go infinite` (the best move is only sent after `stop`) |
 | `setoption name Hash value <MiB>` | Transposition table size, 1 to 1024 MiB (default 16) |
+| `setoption name Level value <level>` | Plays like the website's level: `easy`, `medium`, `hard`, `max`, or `none` (default: full strength, with the clock). A level uses its own limits and ignores the clock |
 | `d` | Not UCI: prints the current position's FEN (`info string fen ...`) |
 
-**Time management**: with `movetime`, the engine uses that time minus 20 ms (kept for the communication with the GUI). With a clock, it uses the remaining time divided by the moves to go (30 if unknown), plus 3/4 of the increment, never more than the remaining time. Errors (invalid position, unknown command...) are reported as `info string` lines, and leave the engine's state unchanged.
+**Time management**: with `movetime`, the engine uses that time minus 30 ms (kept for the communication with the GUI). With a clock, it aims at the remaining time divided by the moves to go (30 if unknown), plus 3/4 of the increment: no new depth starts past that target, scaled from 75 % (a stable best move) to 150 % (a best move that just changed). A search in progress is stopped at 3 times the target, never more than the remaining time minus 30 ms. Errors (invalid position, unknown command...) are reported as `info string` lines, and leave the engine's state unchanged.
 
 ### Use it in a GUI
 
@@ -699,13 +705,16 @@ To estimate its strength, `scripts/strength.sh` plays it against Stockfish limit
 
 ## How to play (in the console)
 
-By default, you play against the engine. The program asks your color (`white`, `black` or `random`) and the engine's level (`easy`, `medium` or `hard`), unless the options gave them (`--white --easy`, see [Usage](#usage)):
+By default, you play against the engine. The program asks your color (`white`, `black` or `random`) and the engine's level (`easy`, `medium`, `hard` or `max`), unless the options gave them (`--white --easy`, see [Usage](#usage)):
 
 | Level | How the engine plays |
 |---|---|
-| Easy | A shallow search (depth 2), and a random move one time out of five |
-| Medium | 0.5 s per move |
-| Hard | 1.5 s per move |
+| Easy | About 1000 Elo: a 1-ply search, and a random move one time out of five |
+| Medium | About 1500 Elo: a 3-ply search, and a random move 6 % of the time |
+| Hard | About 2000 Elo: 8,000 nodes per move |
+| Max | Full strength: about 1 s per move (1.5 s at most) |
+
+The levels are calibrated against Stockfish limited by `UCI_Elo`, at 60+0.6, 100 games each (`ENGINE_OPTIONS="option.Level=hard" TC=60+0.6 scripts/strength.sh . 2000`): a rough measure (±70 Elo), not a human rating. Depths and nodes, not times: a level plays as well on a slow server as on a fast machine.
 
 Then the board is displayed. The engine plays its moves by itself (first, if it has White), and the program waits for yours:
 
@@ -777,6 +786,7 @@ The results of each version are in [`benchmarks/`](benchmarks/README.md), measur
 | 1.0.0 | 1.78 billion nodes/s | (no search) |
 | 1.1.0 | 1.71 billion nodes/s | 3.98 million nodes/s |
 | 1.2.0 | 1.69 billion nodes/s | 3.99 million nodes/s |
+| 1.3.0 | 1.68 billion nodes/s | 3.60 million nodes/s (prunes much more: not comparable, see [`benchmarks/`](benchmarks/README.md)) |
 
 The move generation benchmark is still useful next to the search one: it measures move generation alone (generation, make / unmake), which the search's speed depends on but hides behind everything else it does.
 

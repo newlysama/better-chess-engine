@@ -1,7 +1,7 @@
 import clsx from "clsx";
 
 import { Piece, type PieceCode } from "../board/Piece";
-import { characterFor } from "../characters";
+import { characterFor, shapeColorClass } from "../characters";
 import { displayName, useT } from "../i18n";
 import type { Color, Player } from "../protocol/messages";
 import { Shape } from "./Shape";
@@ -14,8 +14,6 @@ interface PlayerBarProps {
   extra: readonly string[]; // Pieces this player has more than the opponent
   advantage: number; // Material advantage of this player, in pawns (only shown when positive)
 }
-
-const SHAPE_COLOR = { mark: "text-mark", act: "text-act", end: "text-end" } as const;
 
 /**
  * One side of the board: who plays it, with what colour, and the material it is up.
@@ -39,7 +37,7 @@ export function PlayerBar({ color, player, isYou, isTurn, extra, advantage }: Pl
           size={24}
           className={clsx(
             "shrink-0 lg:size-10",
-            SHAPE_COLOR[character.color],
+            shapeColorClass(character, isTurn),
             isTurn && "motion-safe:animate-[spin_2.4s_linear_infinite]",
           )}
         />
@@ -49,7 +47,7 @@ export function PlayerBar({ color, player, isYou, isTurn, extra, advantage }: Pl
           aria-hidden="true"
           className={clsx(
             "size-6 shrink-0 ring-2 ring-current ring-inset lg:size-10",
-            color === "white" ? "bg-ground" : "bg-ink",
+            color === "white" ? "bg-paper" : "bg-coal", // The real colours, in both themes
           )}
         />
       )}
@@ -62,7 +60,7 @@ export function PlayerBar({ color, player, isYou, isTurn, extra, advantage }: Pl
           {isYou && <Badge>{t("player.you")}</Badge>}
           {player?.ai && <Badge>{t("player.engineBadge")}</Badge>}
           {player && !player.connected && (
-            <span className="shrink-0 bg-mark px-2 text-[13px] text-ink">{t("player.disconnected")}</span>
+            <span className="shrink-0 bg-mark px-2 text-[13px] text-coal">{t("player.disconnected")}</span>
           )}
         </div>
         {(player?.level || extra.length > 0 || advantage > 0) && (

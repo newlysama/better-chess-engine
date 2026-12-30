@@ -175,9 +175,9 @@ namespace uci
             const std::chrono::milliseconds remaining = params.time[side].value();
             const int movesToGo = std::max(params.movesToGo.value_or(30), 1);
 
-            std::chrono::milliseconds time = remaining / movesToGo + params.increment[side] * 3 / 4;
-            time = std::min(time, remaining - MOVE_OVERHEAD);
-            limits.time = std::max(time, std::chrono::milliseconds{1});
+            const std::chrono::milliseconds target = remaining / movesToGo + params.increment[side] * 3 / 4;
+            limits.time = std::max(std::min(target * 3, remaining - MOVE_OVERHEAD), std::chrono::milliseconds{1});
+            limits.softTime = std::min(target, limits.time);
         }
 
         return limits;
@@ -388,6 +388,7 @@ namespace uci
         this->send(std::format("id name {} {}", ENGINE_NAME, ENGINE_VERSION));
         this->send(std::format("id author {}", ENGINE_AUTHOR));
         this->send(std::format("option name Hash type spin default {} min 1 max {}", DEFAULT_HASH_MB, MAX_HASH_MB));
+        this->send("option name Level type combo default none var none var easy var medium var hard var max");
         this->send("uciok");
     }
 
@@ -407,6 +408,21 @@ namespace uci
             this->wait();
             m_hashMb = std::clamp<std::size_t>(size.value(), 1, MAX_HASH_MB);
             m_searcher = std::make_unique<search::Searcher>(m_hashMb);
+            return;
+        }
+
+        if (args.size() == 4 && args[0] == "name" && args[1] == "Level" && args[2] == "value")
+        {
+            std::optional<search::EngineLevel> level = search::parseEngineLevel(args[3]);
+            if (!level && args[3] != "none")
+            {
+                this->send(std::format("info string Invalid level: {}", args[3]));
+                return;
+            }
+
+            this->stop();
+            this->wait();
+            m_level = level;
             return;
         }
 
@@ -452,8 +468,17 @@ namespace uci
         m_searching.store(true);
 
         m_searchThread = std::thread([this, game = m_game, limits, infinite]() {
-            search::SearchResult result = m_searcher->search(
-                game, limits, [this](const search::SearchResult& info) { this->send(formatInfo(info)); });
+            search::SearchResult result;
+            if (m_level)
+            {
+                // shortcut: the level's own limits, the clock is ignored : give it a clock longer than 1.5 s a move
+                result.bestMove = search::chooseEngineMove(*m_searcher, game, m_level.value(), m_random, &m_stopFlag);
+            }
+            else
+            {
+                result = m_searcher->search(game, limits,
+                                            [this](const search::SearchResult& info) { this->send(formatInfo(info)); });
+            }
 
             // "go infinite" : the best move waits for "stop"
             if (infinite)

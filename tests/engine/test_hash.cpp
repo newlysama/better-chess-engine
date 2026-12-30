@@ -220,4 +220,49 @@ namespace test
         EXPECT_EQ(game.getHash(), hashOf("4k3/8/8/8/8/4p3/8/4K3 w - - 0 2"));
     }
 
+    // ---------------------------------------------------------------------
+    // NULL MOVE
+    // ---------------------------------------------------------------------
+
+    // Scenario: passing gives the same position with the other side to move, en passant forgotten.
+    TEST(HashTest, NullMoveMatchesThePositionWithTheOtherSideToMove)
+    {
+        // White just double pushed : black could capture en passant
+        Game game("4k3/8/8/8/3pP3/8/8/4K3 b - e3 0 1");
+        SearchStack stack;
+        const State initialState = game.m_state;
+        const uint64_t initialHash = game.getHash();
+
+        stack.makeNullMove(game);
+        game.m_moveList.generateAllMoves(game.m_state);
+
+        const Game expected("4k3/8/8/8/3pP3/8/8/4K3 w - - 1 2");
+        compareStates(game.m_state, expected.m_state);
+        EXPECT_EQ(game.getHash(), expected.getHash());
+        EXPECT_EQ(game.getHash(), game.computeHash());
+        EXPECT_EQ(game.m_moveList.size(), expected.m_moveList.size());
+
+        stack.unmakeNullMove(game);
+        compareStates(game.m_state, initialState);
+        EXPECT_EQ(game.getHash(), initialHash);
+    }
+
+    // Scenario: after a null move, the opponent's moves are generated, and the search can go on from there.
+    TEST(HashTest, NullMoveThenMovesKeepTheHash)
+    {
+        Game game("r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 10");
+        SearchStack stack;
+
+        stack.makeNullMove(game);
+        game.m_moveList.generateAllMoves(game.m_state);
+        EXPECT_EQ(game.m_state.m_sideToMove, Color::BLACK);
+
+        // Every black reply, and every position below it, keeps a correct hash
+        EXPECT_GT(checkHashes(game, stack, 2), 1ULL);
+
+        stack.unmakeNullMove(game);
+        EXPECT_EQ(game.m_state.m_sideToMove, Color::WHITE);
+        EXPECT_EQ(game.getHash(), game.computeHash());
+    }
+
 } // namespace test

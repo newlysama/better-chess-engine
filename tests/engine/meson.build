@@ -13,6 +13,7 @@ tests_engine_src = files(
     'test_movegen.cpp',
     'test_perft.cpp',
     'test_search.cpp',
+    'test_see.cpp',
     'test_uci.cpp'
 )
 

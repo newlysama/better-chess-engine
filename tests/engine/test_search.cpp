@@ -228,4 +228,72 @@ namespace test
         EXPECT_EQ(game.getHash(), hash);
     }
 
+    // ---------------------------------------------------------------------
+    // TRANSPOSITION TABLE
+    // ---------------------------------------------------------------------
+
+    // Keys that only differ in their high bits share a bucket
+    constexpr uint64_t bucketKey(uint64_t n) noexcept
+    {
+        return 42ULL | (n << 56);
+    }
+
+    TEST(TranspositionTableTest, ABucketKeepsFourPositions)
+    {
+        TranspositionTable tt{1};
+        for (uint64_t n = 1; n <= 4; n++)
+        {
+            tt.store(bucketKey(n), Move{}, static_cast<int>(n), 5, Bound::EXACT);
+        }
+
+        for (uint64_t n = 1; n <= 4; n++)
+        {
+            const TTEntry* entry = tt.probe(bucketKey(n));
+            ASSERT_NE(entry, nullptr);
+            EXPECT_EQ(entry->score, static_cast<int>(n));
+            EXPECT_EQ(entry->getBound(), Bound::EXACT);
+        }
+    }
+
+    TEST(TranspositionTableTest, OlderSearchesAreReplacedFirst)
+    {
+        TranspositionTable tt{1};
+        for (uint64_t n = 1; n <= 4; n++)
+        {
+            tt.store(bucketKey(n), Move{}, 0, 5, Bound::LOWER);
+        }
+
+        tt.newSearch();
+        for (uint64_t n = 5; n <= 8; n++)
+        {
+            tt.store(bucketKey(n), Move{}, 0, 1, Bound::UPPER);
+        }
+
+        for (uint64_t n = 1; n <= 4; n++)
+        {
+            EXPECT_EQ(tt.probe(bucketKey(n)), nullptr);
+        }
+        for (uint64_t n = 5; n <= 8; n++)
+        {
+            const TTEntry* entry = tt.probe(bucketKey(n));
+            ASSERT_NE(entry, nullptr);
+            EXPECT_EQ(entry->getBound(), Bound::UPPER); // The age doesn't change the bound
+        }
+    }
+
+    TEST(TranspositionTableTest, KeepsADeeperSearchOfThePosition)
+    {
+        TranspositionTable tt{1};
+        const Move move{12, 28, engine::core::MoveType::DOUBLE_PUSH, engine::core::Piece::PAWN};
+
+        tt.store(bucketKey(1), move, 10, 8, Bound::LOWER);
+        tt.store(bucketKey(1), Move{}, 20, 3, Bound::LOWER);
+        EXPECT_EQ(tt.probe(bucketKey(1))->depth, 8);
+
+        // A new search replaces it, keeping the known best move
+        tt.newSearch();
+        tt.store(bucketKey(1), Move{}, 20, 3, Bound::LOWER);
+        EXPECT_EQ(tt.probe(bucketKey(1))->depth, 3);
+        EXPECT_EQ(tt.probe(bucketKey(1))->move, move);
+    }
 } // namespace test

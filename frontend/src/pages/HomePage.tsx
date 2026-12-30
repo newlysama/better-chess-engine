@@ -1,7 +1,7 @@
 import clsx from "clsx";
 import { lazy, Suspense, useEffect, useState, type FormEvent } from "react";
 
-import { characterFor } from "../characters";
+import { characterFor, shapeColorClass } from "../characters";
 import { Shape } from "../components/Shape";
 import { Sheet } from "../components/Sheet";
 import { useT } from "../i18n";
@@ -14,9 +14,8 @@ const HomeScene = lazy(() => import("../three/HomeScene"));
 
 type ColorChoice = Color | "random";
 
-const LEVELS: EngineLevel[] = ["easy", "medium", "hard"];
+const LEVELS: EngineLevel[] = ["easy", "medium", "hard", "max"];
 const COLORS: ColorChoice[] = ["white", "random", "black"];
-const SHAPE_COLOR = { mark: "text-mark", act: "text-act", end: "text-end" } as const;
 
 const FOCUS = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink";
 
@@ -50,7 +49,7 @@ export function HomePage() {
             {t("home.chooseOpponent")}
           </h2>
 
-          <div role="radiogroup" aria-label={t("home.engineLevel")} className="grid grid-cols-3 gap-2">
+          <div role="radiogroup" aria-label={t("home.engineLevel")} className="grid grid-cols-4 gap-2">
             {LEVELS.map((value) => {
               const c = characterFor(value);
               const checked = value === level;
@@ -69,8 +68,9 @@ export function HomePage() {
                   )}
                 >
                   <span className="flex items-start justify-between gap-1">
-                    <Shape kind={c.shape} size={26} className={SHAPE_COLOR[c.color]} />
-                    <span className="text-[13px]">{t(`level.${value}`)}</span>
+                    <Shape kind={c.shape} size={26} className={clsx("shrink-0", shapeColorClass(c, checked))} />
+                    {/* Too narrow on a phone with four cards: read, not shown */}
+                    <span className="text-[13px] max-sm:sr-only">{t(`level.${value}`)}</span>
                   </span>
                   <span>
                     <span translate="no" className="block text-base font-bold">

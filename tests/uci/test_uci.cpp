@@ -97,17 +97,25 @@ namespace test
     {
         // 60 s for 30 moves + 3/4 of the increment
         auto white = computeLimits(*parseGo(words("wtime 60000 btime 1000 winc 2000")), core::Color::WHITE);
-        EXPECT_EQ(white.time, 2000ms + 1500ms);
+        EXPECT_EQ(white.softTime, 2000ms + 1500ms);
+        EXPECT_EQ(white.time, 3 * (2000ms + 1500ms));
 
         // Black's own clock, and the moves to go
         auto black = computeLimits(*parseGo(words("wtime 60000 btime 10000 movestogo 5")), core::Color::BLACK);
-        EXPECT_EQ(black.time, 2000ms);
+        EXPECT_EQ(black.softTime, 2000ms);
+        EXPECT_EQ(black.time, 6000ms);
+
+        // The last move before the time control : the hard limit is the clock
+        auto last = computeLimits(*parseGo(words("wtime 1000 movestogo 1")), core::Color::WHITE);
+        EXPECT_EQ(last.time, 1000ms - MOVE_OVERHEAD);
+        EXPECT_EQ(last.softTime, last.time);
     }
 
     TEST(UciLimitsTest, NeverMoreThanTheRemainingTime)
     {
         auto limits = computeLimits(*parseGo(words("wtime 100 winc 5000")), core::Color::WHITE);
         EXPECT_EQ(limits.time, 100ms - MOVE_OVERHEAD);
+        EXPECT_EQ(limits.softTime, limits.time);
 
         auto flagging = computeLimits(*parseGo(words("wtime 5")), core::Color::WHITE);
         EXPECT_EQ(flagging.time, 1ms);
@@ -341,6 +349,29 @@ namespace test
         engine.wait();
 
         EXPECT_EQ(lines(out).back().rfind("bestmove ", 0), 0U);
+    }
+
+    TEST(UciEngineTest, LevelOption)
+    {
+        std::ostringstream out;
+        UciEngine engine(out);
+        engine.handle("setoption name Level value grandmaster");
+        EXPECT_EQ(lines(out).back(), "info string Invalid level: grandmaster");
+
+        // Hard never plays a random move : it finds the mate
+        engine.handle("setoption name Level value hard");
+        engine.handle("position fen 6k1/5ppp/8/8/8/8/8/R5K1 w - - 0 1");
+        engine.handle("go wtime 1000 btime 1000");
+        engine.wait();
+        EXPECT_EQ(lines(out).back(), "bestmove a1a8");
+
+        // Back to full strength : the search sends its info lines again
+        engine.handle("setoption name Level value none");
+        engine.handle("position startpos");
+        engine.handle("go depth 2");
+        engine.wait();
+        auto output = lines(out);
+        EXPECT_EQ(output[output.size() - 2].rfind("info depth 2", 0), 0U) << output[output.size() - 2];
     }
 
 } // namespace test

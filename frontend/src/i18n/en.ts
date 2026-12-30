@@ -58,6 +58,7 @@ export const en = {
   "level.easy": "Easy",
   "level.medium": "Medium",
   "level.hard": "Hard",
+  "level.max": "Max",
   "color.white": "White",
   "color.black": "Black",
   "color.random": "Random",
@@ -135,6 +136,10 @@ export const en = {
   "settings.language": "Language",
   "settings.sound": "Sound",
   "settings.motion": "Animations",
+  "settings.theme": "Theme",
+  "settings.theme.auto": "Auto",
+  "settings.theme.light": "Light",
+  "settings.theme.dark": "Dark",
   "settings.on": "On",
   "settings.off": "Off",
 
@@ -169,6 +174,7 @@ export const en = {
   "character.pepin.tag": "Beginner",
   "character.gambit.tag": "Club player",
   "character.zug.tag": "Formidable",
+  "character.kaissa.tag": "Full strength",
 
   // Character reactions: reaction.<id>.<event>.<n>
   "reaction.pepin.start.1": "Hi! I'll try not to knock the pieces over.",
@@ -207,6 +213,18 @@ export const en = {
   "reaction.zug.playerWins.2": "You saw further. Well played.",
   "reaction.zug.draw.1": "Balance.",
   "reaction.zug.draw.2": "Neither of us yields. Good.",
+  "reaction.kaissa.start.1": "You came to me. Sit.",
+  "reaction.kaissa.start.2": "Every game is mine. Show me yours.",
+  "reaction.kaissa.capture.1": "Taken.",
+  "reaction.kaissa.capture.2": "You will not miss it for long.",
+  "reaction.kaissa.check.1": "Check. You knew it was coming.",
+  "reaction.kaissa.check.2": "Your king bows.",
+  "reaction.kaissa.engineWins.1": "As it was always going to be.",
+  "reaction.kaissa.engineWins.2": "Rise. Few last this long.",
+  "reaction.kaissa.playerWins.1": "So a mortal can beat me. Remarkable.",
+  "reaction.kaissa.playerWins.2": "You have earned my respect.",
+  "reaction.kaissa.draw.1": "A draw. You may be proud of it.",
+  "reaction.kaissa.draw.2": "Even. I did not expect that.",
 } as const;
 
 export type MessageKey = keyof typeof en;

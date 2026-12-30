@@ -11,7 +11,9 @@
 #define TRANSPOSITION_TABLE_H_
 
 #include <algorithm>
+#include <array>
 #include <bit>
+#include <climits>
 #include <cstdint>
 #include <vector>
 
@@ -41,7 +43,27 @@ namespace engine::search
         game::Move move{};         // Best move found (or none)
         int16_t score = 0;         // Score, mate scores relative to this position
         int8_t depth = 0;          // Depth of the search
-        Bound bound = Bound::NONE; // Meaning of the score
+        Bound bound = Bound::NONE; // Meaning of the score (low 2 bits) and age of the search (high 6 bits)
+
+        /**
+         * @brief Get the meaning of the stored score.
+         */
+        inline Bound getBound() const noexcept
+        {
+            return static_cast<Bound>(static_cast<uint8_t>(bound) & BOUND_MASK);
+        }
+
+        /**
+         * @brief Get the age of the search that stored this position.
+         */
+        inline uint8_t getAge() const noexcept
+        {
+            return static_cast<uint8_t>(bound) >> AGE_SHIFT;
+        }
+
+        static constexpr uint8_t BOUND_MASK = 0b11;
+        static constexpr int AGE_SHIFT = 2;
+        static constexpr uint8_t AGE_MASK = 0b111111;
     };
 
     /**
@@ -49,8 +71,9 @@ namespace engine::search
      * @brief Fixed size hash table of searched positions, indexed by their Zobrist hash.
      *
      * @details
-     * One entry per slot : a new position replaces the stored one, unless it is the same position
-     * searched less deep. Not thread-safe : each searcher owns its table.
+     * Positions are stored in buckets of 4 entries, one cache line each. A new position replaces, in its
+     * bucket : the same position (unless it was searched deeper), an empty entry, or else the least useful one,
+     * from an older search or searched less deep. Not thread-safe : each searcher owns its table.
      */
     class TranspositionTable
     {
@@ -58,14 +81,14 @@ namespace engine::search
         /**
          * @brief Constructor : allocates the table.
          *
-         * @param [in] sizeMb : size of the table, in MiB (rounded down to a power of 2 entries)
+         * @param [in] sizeMb : size of the table, in MiB (rounded down to a power of 2 buckets)
          */
         explicit TranspositionTable(std::size_t sizeMb)
         {
-            std::size_t entries = (sizeMb * 1024 * 1024) / sizeof(TTEntry);
-            entries = entries < 1 ? 1 : std::bit_floor(entries);
-            m_entries.resize(entries);
-            m_mask = entries - 1;
+            std::size_t buckets = (sizeMb * 1024 * 1024) / sizeof(Bucket);
+            buckets = buckets < 1 ? 1 : std::bit_floor(buckets);
+            m_buckets.resize(buckets);
+            m_mask = buckets - 1;
         }
 
         /**
@@ -76,8 +99,14 @@ namespace engine::search
          */
         inline const TTEntry* probe(uint64_t key) const noexcept
         {
-            const TTEntry& entry = m_entries[key & m_mask];
-            return entry.bound != Bound::NONE && entry.key == key ? &entry : nullptr;
+            for (const TTEntry& entry : m_buckets[key & m_mask].entries)
+            {
+                if (entry.key == key && entry.getBound() != Bound::NONE)
+                {
+                    return &entry;
+                }
+            }
+            return nullptr;
         }
 
         /**
@@ -91,21 +120,51 @@ namespace engine::search
          */
         inline void store(uint64_t key, game::Move move, int score, int depth, Bound bound) noexcept
         {
-            TTEntry& entry = m_entries[key & m_mask];
+            Bucket& bucket = m_buckets[key & m_mask];
 
-            // Keep a deeper search of the same position
-            if (entry.key == key && entry.depth > depth && bound != Bound::EXACT)
+            // The same position, or else the least useful entry : empty, then older, then less deep
+            TTEntry* replaced = &bucket.entries[0];
+            int replacedValue = INT32_MAX;
+            for (TTEntry& entry : bucket.entries)
             {
-                return;
+                if (entry.key == key && entry.getBound() != Bound::NONE)
+                {
+                    replaced = &entry;
+                    break;
+                }
+
+                const int value = entry.getBound() == Bound::NONE ? INT32_MIN : entry.depth - 8 * this->ageOf(entry);
+                if (value < replacedValue)
+                {
+                    replaced = &entry;
+                    replacedValue = value;
+                }
             }
 
-            // Keep the known best move if this search didn't find one
-            if (move == game::Move{} && entry.key == key)
+            if (replaced->key == key && replaced->getBound() != Bound::NONE)
             {
-                move = entry.move;
+                // Keep a deeper search of the same position (from this search)
+                if (replaced->depth > depth && bound != Bound::EXACT && this->ageOf(*replaced) == 0)
+                {
+                    return;
+                }
+                // Keep the known best move if this search didn't find one
+                if (move == game::Move{})
+                {
+                    move = replaced->move;
+                }
             }
 
-            entry = TTEntry{key, move, static_cast<int16_t>(score), static_cast<int8_t>(depth), bound};
+            const auto packed = static_cast<Bound>(static_cast<uint8_t>(bound) | (m_age << TTEntry::AGE_SHIFT));
+            *replaced = TTEntry{key, move, static_cast<int16_t>(score), static_cast<int8_t>(depth), packed};
+        }
+
+        /**
+         * @brief Start a new search : the entries stored so far become older.
+         */
+        inline void newSearch() noexcept
+        {
+            m_age = (m_age + 1) & TTEntry::AGE_MASK;
         }
 
         /**
@@ -113,7 +172,8 @@ namespace engine::search
          */
         inline void clear() noexcept
         {
-            std::fill(m_entries.begin(), m_entries.end(), TTEntry{});
+            std::fill(m_buckets.begin(), m_buckets.end(), Bucket{});
+            m_age = 0;
         }
 
         /**
@@ -121,14 +181,33 @@ namespace engine::search
          */
         inline std::size_t size() const noexcept
         {
-            return m_entries.size();
+            return m_buckets.size() * BUCKET_SIZE;
         }
 
       private:
-        std::vector<TTEntry> m_entries; // Entries
-        std::size_t m_mask = 0;         // Mask giving the slot of a hash
-    };
+        static constexpr std::size_t BUCKET_SIZE = 4;
 
+        /**
+         * @struct Bucket
+         * @brief The entries sharing a slot, on one cache line.
+         */
+        struct alignas(64) Bucket
+        {
+            std::array<TTEntry, BUCKET_SIZE> entries{};
+        };
+
+        /**
+         * @brief Number of searches since an entry was stored (0 : the current search).
+         */
+        inline int ageOf(const TTEntry& entry) const noexcept
+        {
+            return (m_age - entry.getAge()) & TTEntry::AGE_MASK;
+        }
+
+        std::vector<Bucket> m_buckets; // Buckets of entries
+        std::size_t m_mask = 0;        // Mask giving the bucket of a hash
+        uint8_t m_age = 0;             // Age of the current search
+    };
 } // namespace engine::search
 
 #endif // TRANSPOSITION_TABLE_H_
