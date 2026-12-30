@@ -63,7 +63,7 @@ export function GameActions({ room, color, onFlip }: { room: RoomState; color: C
 
   if (opponentOffers) {
     return (
-      <div className="flex flex-col gap-2.5 bg-end p-3 text-ground" role="group" aria-labelledby="draw-offer">
+      <div className="flex flex-col gap-2.5 bg-end p-3 text-paper" role="group" aria-labelledby="draw-offer">
         <p id="draw-offer" className="text-[17px] font-bold">
           {t("draw.offered", { name: opponent ? displayName(opponent.name, t) : t("player.opponent") })}
         </p>

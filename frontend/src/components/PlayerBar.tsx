@@ -47,7 +47,7 @@ export function PlayerBar({ color, player, isYou, isTurn, extra, advantage }: Pl
           aria-hidden="true"
           className={clsx(
             "size-6 shrink-0 ring-2 ring-current ring-inset lg:size-10",
-            color === "white" ? "bg-ground" : "bg-ink",
+            color === "white" ? "bg-paper" : "bg-coal", // The real colours, in both themes
           )}
         />
       )}
@@ -60,7 +60,7 @@ export function PlayerBar({ color, player, isYou, isTurn, extra, advantage }: Pl
           {isYou && <Badge>{t("player.you")}</Badge>}
           {player?.ai && <Badge>{t("player.engineBadge")}</Badge>}
           {player && !player.connected && (
-            <span className="shrink-0 bg-mark px-2 text-[13px] text-ink">{t("player.disconnected")}</span>
+            <span className="shrink-0 bg-mark px-2 text-[13px] text-coal">{t("player.disconnected")}</span>
           )}
         </div>
         {(player?.level || extra.length > 0 || advantage > 0) && (

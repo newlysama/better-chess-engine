@@ -14,6 +14,7 @@ const settingsSchema = z.object({
   color: z.union([colorSchema, z.literal("random")]).catch("white"),
   sound: z.boolean().catch(true),
   motion: z.enum(["auto", "off"]).catch("auto"),
+  theme: z.enum(["auto", "light", "dark"]).catch("auto"),
 });
 
 export type Settings = z.infer<typeof settingsSchema>;
@@ -39,6 +40,26 @@ export function saveSettings(patch: Partial<Settings>): Settings {
   // Open screens (the home scene, tile press) re-read the settings without a reload
   if (typeof window !== "undefined") window.dispatchEvent(new Event("settings-change"));
   return next;
+}
+
+/** The theme to show: the setting, or the system's with "auto". */
+export function resolvedTheme(s: Settings): "light" | "dark" {
+  if (s.theme !== "auto") return s.theme;
+  return typeof window !== "undefined" &&
+    typeof window.matchMedia === "function" &&
+    window.matchMedia("(prefers-color-scheme: dark)").matches
+    ? "dark"
+    : "light";
+}
+
+/** Apply the theme to the page now, and again whenever the settings or the system's theme change. */
+export function followTheme(): void {
+  const apply = () => {
+    document.documentElement.dataset.theme = resolvedTheme(loadSettings());
+  };
+  apply();
+  window.addEventListener("settings-change", apply);
+  window.matchMedia?.("(prefers-color-scheme: dark)").addEventListener("change", apply);
 }
 
 export function reducedMotion(s: Settings): boolean {

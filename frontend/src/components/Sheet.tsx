@@ -37,7 +37,7 @@ export function Sheet({
         aria-labelledby={titleId}
         // A click on the backdrop lands on the <dialog> itself
         onClick={(event) => event.target === event.currentTarget && close()}
-        className="mx-0 mt-auto mb-0 w-full max-w-none bg-ground p-0 text-ink ring-2 ring-ink backdrop:bg-ink/50 md:m-auto md:w-[min(100%-2rem,26rem)]"
+        className="mx-0 mt-auto mb-0 w-full max-w-none bg-ground p-0 text-ink ring-2 ring-ink backdrop:bg-coal/50 md:m-auto md:w-[min(100%-2rem,26rem)]"
       >
         <div className="flex flex-col gap-5 p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))]">
           <div className="flex items-center justify-between">
