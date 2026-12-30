@@ -3,7 +3,7 @@ import type { Settings } from "../lib/settings";
 import type { RoomState } from "../protocol/messages";
 import { shouldCelebrate } from "./celebrate";
 
-const on: Settings = { level: "medium", color: "white", sound: true, motion: "auto" };
+const on: Settings = { level: "medium", color: "white", sound: true, motion: "auto", theme: "auto" };
 const off: Settings = { ...on, motion: "off" };
 const whiteWins: NonNullable<RoomState["result"]> = { winner: "white", reason: "checkmate" };
 

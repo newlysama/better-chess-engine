@@ -127,15 +127,19 @@ Three Bauhaus primaries on a warm off-white, each with one job.
 - **Pressed Red** (`act-press`): hover state of every red button. Not a fill on its own.
 
 ### Secondary
-- **Bauhaus Blue** (`end`): the end of a game. The finished game paints a full-bleed blue field; the draw-offer panel; small spinning "waiting" squares; the board square focus outline. Zug's colour. Text on it is ground.
+- **Bauhaus Blue** (`end`): the end of a game. The finished game paints a full-bleed blue field; the draw-offer panel; small spinning "waiting" squares; the board square focus outline. Zug's colour. Text on it is paper.
 
 ### Tertiary
-- **Signal Yellow** (`mark`): the last move (55 % fill plus a 2px inset ink outline), the selected square (full fill), the active move underline in the move list, the "Browsing history" and "disconnected" chips, the win triangle, text selection (50 %). Pépin's colour. Text on it is always ink.
+- **Signal Yellow** (`mark`): the last move (55 % fill plus a 2px inset ink outline), the selected square (full fill), the active move underline in the move list, the "Browsing history" and "disconnected" chips, the win triangle, text selection (50 %). Pépin's colour. Text on it is always coal.
 
 ### Neutral
-- **Ground** (`ground`): page background, text on ink, blue and red fields, white-piece fill.
-- **Ink** (`ink`): text, every rule and outline, selected tiles and segments, the player bar of the side to move, the connection banner, backdrops (`ink` at 50 %), hover tint (`ink` at 5 %), press tint (`ink` at 10 %).
+- **Ground** (`ground`): page background, text on ink, white-piece fill.
+- **Ink** (`ink`): text, every rule and outline, selected tiles and segments, the player bar of the side to move, the connection banner, hover tint (`ink` at 5 %), press tint (`ink` at 10 %).
 - **Light Square / Dark Square** (`sq-light`, `sq-dark`): board squares only (and the light chip behind captured-material pieces). The 3D scene uses the same two values.
+- **Paper / Coal** (`paper`, `coal`): the off-white and the black that never change with the theme. Paper is the text on the red and blue fields, coal the text on yellow; the side squares of the player bars (white is paper, black is coal); dialog backdrops (`coal` at 50 %).
+
+### Dark theme
+A setting (Auto, Light, Dark; Auto follows the system) swaps only the neutrals: ground becomes a dark grey (`#313338`) and ink a light grey (`#f2f3f5`). The primaries, paper, coal, the board squares and the 3D scene keep their colours. An inline script in `index.html` sets `data-theme` on `<html>` before the first paint, so a dark page never flashes light. The accessibility E2E test runs axe in both themes.
 
 ### Named Rules
 **The One Job Rule.** Red acts, blue ends, yellow marks. Never use red for decoration, blue for an action outside the end field, or yellow for anything that is not "this one, now".

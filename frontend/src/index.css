@@ -12,6 +12,9 @@
   --color-mark: #f2b705;
   --color-sq-light: #ecebe5;
   --color-sq-dark: #b9b6ad;
+  /* Text on the red, blue and yellow fields: the same in both themes, like the fields. */
+  --color-paper: #f6f4ef;
+  --color-coal: #121212;
 
   /* Square corners everywhere; rounded-full stays for dots and circles. */
   --radius: 0;
@@ -23,6 +26,13 @@
 
 html {
   color-scheme: light;
+}
+
+/* Dark theme: a dark grey ground and light ink; the primaries and the board keep their colours. */
+html[data-theme="dark"] {
+  color-scheme: dark;
+  --color-ground: #313338;
+  --color-ink: #f2f3f5;
 }
 
 body {

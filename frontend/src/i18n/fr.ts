@@ -127,6 +127,10 @@ export const fr: Record<MessageKey, string> = {
   "settings.language": "Langue",
   "settings.sound": "Son",
   "settings.motion": "Animations",
+  "settings.theme": "Thème",
+  "settings.theme.auto": "Auto",
+  "settings.theme.light": "Clair",
+  "settings.theme.dark": "Sombre",
   "settings.on": "Activé",
   "settings.off": "Désactivé",
 

@@ -9,7 +9,7 @@ import { useStore } from "../store";
 const FOCUS = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink";
 
 // Tile colours cycle red / blue / yellow / ink; ink text on yellow only (contrast >= 4.5:1 on each)
-const TILES = ["bg-act text-ground", "bg-end text-ground", "bg-mark text-ink", "bg-ink text-ground"];
+const TILES = ["bg-act text-paper", "bg-end text-paper", "bg-mark text-coal", "bg-ink text-ground"];
 
 /**
  * The invite screen, while a player waits for the opponent: the code as coloured tiles, share, copy, QR code.
@@ -70,7 +70,7 @@ export function InvitePanel({ code, color, status }: { code: string; color: Colo
             type="button"
             onClick={share}
             className={clsx(
-              "flex w-full items-center justify-center text-center h-14 bg-act text-[19px] font-bold text-ground hover:bg-[#c2221b] short:h-12",
+              "flex w-full items-center justify-center text-center h-14 bg-act text-[19px] font-bold text-paper hover:bg-[#c2221b] short:h-12",
               FOCUS,
             )}
           >
@@ -83,7 +83,7 @@ export function InvitePanel({ code, color, status }: { code: string; color: Colo
           className={
             canShare
               ? "h-12 text-base font-medium ring-2 ring-ink ring-inset hover:bg-ink/5 active:bg-ink/10"
-              : "h-14 bg-act text-[19px] font-bold text-ground hover:bg-[#c2221b] short:h-12"
+              : "h-14 bg-act text-[19px] font-bold text-paper hover:bg-[#c2221b] short:h-12"
           }
         />
 

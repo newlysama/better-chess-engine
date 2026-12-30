@@ -7,6 +7,14 @@
     <meta name="theme-color" content="#0c0a09" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <title>Better Chess</title>
+    <script>
+      // Before the first paint, so a dark page never flashes light (main.tsx keeps it up to date)
+      try {
+        const theme = JSON.parse(localStorage.getItem("bce.settings") || "{}").theme;
+        const dark = theme === "dark" || (theme !== "light" && matchMedia("(prefers-color-scheme: dark)").matches);
+        document.documentElement.dataset.theme = dark ? "dark" : "light";
+      } catch {}
+    </script>
   </head>
   <body>
     <div id="root"></div>

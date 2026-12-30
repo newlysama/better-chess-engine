@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { loadSettings, reducedMotion, saveSettings } from "./settings";
+import { loadSettings, reducedMotion, resolvedTheme, saveSettings } from "./settings";
 
 const KEY = "bce.settings";
 
@@ -19,7 +19,7 @@ afterEach(() => {
 describe("settings", () => {
   it("falls back to the defaults on corrupt JSON", () => {
     localStorage.setItem(KEY, "{not json");
-    expect(loadSettings()).toEqual({ level: "medium", color: "white", sound: true, motion: "auto" });
+    expect(loadSettings()).toEqual({ level: "medium", color: "white", sound: true, motion: "auto", theme: "auto" });
   });
 
   it("keeps a saved value", () => {
@@ -29,7 +29,7 @@ describe("settings", () => {
 
   it("replaces an unknown level with the default and keeps the other fields", () => {
     localStorage.setItem(KEY, JSON.stringify({ level: "godlike", color: "black" }));
-    expect(loadSettings()).toEqual({ level: "medium", color: "black", sound: true, motion: "auto" });
+    expect(loadSettings()).toEqual({ level: "medium", color: "black", sound: true, motion: "auto", theme: "auto" });
   });
 
   it("reduces motion when motion is off", () => {
@@ -41,5 +41,14 @@ describe("settings", () => {
     expect(reducedMotion(loadSettings())).toBe(true);
     vi.stubGlobal("window", { matchMedia: () => ({ matches: false }) });
     expect(reducedMotion(loadSettings())).toBe(false);
+  });
+
+  it("uses the chosen theme, or the system's with auto", () => {
+    vi.stubGlobal("window", { matchMedia: () => ({ matches: true }) });
+    expect(resolvedTheme({ ...loadSettings(), theme: "auto" })).toBe("dark");
+    expect(resolvedTheme({ ...loadSettings(), theme: "light" })).toBe("light");
+    vi.stubGlobal("window", { matchMedia: () => ({ matches: false }) });
+    expect(resolvedTheme({ ...loadSettings(), theme: "auto" })).toBe("light");
+    expect(resolvedTheme({ ...loadSettings(), theme: "dark" })).toBe("dark");
   });
 });

@@ -9,11 +9,12 @@ const LANGUAGES: { value: Locale; label: string }[] = [
   { value: "en", label: "English" },
   { value: "fr", label: "Français" },
 ];
+const THEMES = ["auto", "light", "dark"] as const;
 
 const FOCUS = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink";
 
 /**
- * The gear button and its dialog: name, language, sound and motion. A native modal <dialog> traps focus and closes
+ * The gear button and its dialog: name, language, theme, sound and motion. A native modal <dialog> traps focus and closes
  * on Escape. Its content stays mounted while closed (the name field keeps its value for the page object).
  */
 export function SettingsDialog() {
@@ -53,7 +54,7 @@ export function SettingsDialog() {
         aria-labelledby="settings-title"
         // A click on the backdrop lands on the <dialog> itself
         onClick={(event) => event.target === event.currentTarget && close()}
-        className="m-auto w-[min(100%-2rem,26rem)] bg-ground p-0 text-ink ring-2 ring-ink backdrop:bg-ink/50"
+        className="m-auto w-[min(100%-2rem,26rem)] bg-ground p-0 text-ink ring-2 ring-ink backdrop:bg-coal/50"
       >
         <div className="flex flex-col gap-6 p-5">
           <div className="flex items-center justify-between">
@@ -108,6 +109,23 @@ export function SettingsDialog() {
                   className={`h-11 flex-1 px-3 font-medium not-first:border-l-2 not-first:border-ink ${locale === lang.value ? "bg-ink text-ground" : "hover:bg-ink/5"} ${FOCUS}`}
                 >
                   {lang.label}
+                </button>
+              ))}
+            </div>
+          </Row>
+
+          <Row label={t("settings.theme")}>
+            <div role="radiogroup" aria-label={t("settings.theme")} className="flex ring-2 ring-ink">
+              {THEMES.map((theme) => (
+                <button
+                  key={theme}
+                  type="button"
+                  role="radio"
+                  aria-checked={settings.theme === theme}
+                  onClick={() => setSettings(saveSettings({ theme }))}
+                  className={`h-11 flex-1 px-3 font-medium not-first:border-l-2 not-first:border-ink ${settings.theme === theme ? "bg-ink text-ground" : "hover:bg-ink/5"} ${FOCUS}`}
+                >
+                  {t(`settings.theme.${theme}`)}
                 </button>
               ))}
             </div>

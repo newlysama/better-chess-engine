@@ -135,6 +135,10 @@ export const en = {
   "settings.language": "Language",
   "settings.sound": "Sound",
   "settings.motion": "Animations",
+  "settings.theme": "Theme",
+  "settings.theme.auto": "Auto",
+  "settings.theme.light": "Light",
+  "settings.theme.dark": "Dark",
   "settings.on": "On",
   "settings.off": "Off",
 

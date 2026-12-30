@@ -219,7 +219,7 @@ function Game({ room, role }: { room: RoomState; role: Role }) {
         "lg:grid lg:grid-cols-[auto_minmax(0,1fr)] lg:grid-rows-[auto_auto_minmax(0,1fr)_auto_auto] lg:gap-x-12 lg:gap-y-5 lg:py-10",
         // The end field bleeds to both screen edges (shadow), clipped to its own height
         result
-          ? "bg-end pt-4 text-ground shadow-[0_0_0_100vmax_var(--color-end)] [clip-path:inset(0_-100vmax)] [--below:5rem]"
+          ? "bg-end pt-4 text-paper shadow-[0_0_0_100vmax_var(--color-end)] [clip-path:inset(0_-100vmax)] [--below:5rem]"
           : "pt-1 [--below:9rem]",
       )}
     >
@@ -272,7 +272,7 @@ function Game({ room, role }: { room: RoomState; role: Role }) {
               type="button"
               title={t("game.backToLive")}
               onClick={() => select(played.length)}
-              className="flex items-center gap-1 bg-mark px-2 text-[13px] text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-current"
+              className="flex items-center gap-1 bg-mark px-2 text-[13px] text-coal focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-current"
             >
               {t("status.browsing")}
               <X aria-hidden="true" className="size-3.5" />
