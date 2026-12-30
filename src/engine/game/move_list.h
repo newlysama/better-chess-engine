@@ -118,6 +118,14 @@ namespace engine::game
          */
         void generateAllMoves(board::State& state) noexcept;
 
+        /**
+         * @brief Generate the legal captures (en passant included) and promotions only, in the order
+         * generateAllMoves() gives them, for the quiescence search. Not when in check : every evasion counts.
+         *
+         * @param [in] state : The state to work with
+         */
+        void generateCaptures(board::State& state) noexcept;
+
       private:
         /**
          * @brief Generates legal moves from a given square with a specific moveType and targets bitstate.
@@ -190,8 +198,9 @@ namespace engine::game
          */
         void generateKingMoves(const board::State& state) noexcept;
 
-        game::Move _m_moves[256]; // Actual list of moves
-        std::size_t _m_size = 0;  // Current size of the list
+        game::Move _m_moves[256];     // Actual list of moves
+        bool _m_capturesOnly = false; // Generating the captures and promotions only (generateCaptures())
+        std::size_t _m_size = 0;      // Current size of the list
     };
 } // namespace engine::game
 

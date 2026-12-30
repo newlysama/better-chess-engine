@@ -221,10 +221,15 @@ namespace engine::game
                 PAWN_CAPTURES_MASKS[state.m_sideToMove][fromSquare] & state.m_teamsOccBB[enemyColor];
 
             this->processTargets(state, captureTargets, fromSquare, MoveType::CAPTURE, Piece::PAWN);
+            if (_m_capturesOnly)
+            {
+                // Only the pushes that promote
+                pushTargets &= RANKS_MASKS[core::Rank::RANK_1] | RANKS_MASKS[core::Rank::RANK_8];
+            }
             this->processTargets(state, pushTargets, fromSquare, MoveType::QUIET, Piece::PAWN);
 
             // Generate double pushes if the square between start and dest is empty
-            if ((PAWN_PUSHES_MASKS[state.m_sideToMove][fromSquare] & state.m_allOccBB) == 0)
+            if (!_m_capturesOnly && (PAWN_PUSHES_MASKS[state.m_sideToMove][fromSquare] & state.m_allOccBB) == 0)
             {
                 Bitboard doublePushTargets =
                     PAWN_DOUBLE_PUSHES_MASKS[state.m_sideToMove][fromSquare] & ~state.m_allOccBB;
@@ -265,7 +270,10 @@ namespace engine::game
             Bitboard captureTargets = targets & state.m_teamsOccBB[enemyColor];
 
             this->processTargets(state, captureTargets, fromSquare, MoveType::CAPTURE, Piece::KNIGHT);
-            this->processTargets(state, quietTargets, fromSquare, MoveType::QUIET, Piece::KNIGHT);
+            if (!_m_capturesOnly)
+            {
+                this->processTargets(state, quietTargets, fromSquare, MoveType::QUIET, Piece::KNIGHT);
+            }
         }
     }
 
@@ -299,7 +307,10 @@ namespace engine::game
             Bitboard captureTargets = targets & state.m_teamsOccBB[enemyColor];
 
             this->processTargets(state, captureTargets, fromSquare, MoveType::CAPTURE, Piece::ROOK);
-            this->processTargets(state, quietTargets, fromSquare, MoveType::QUIET, Piece::ROOK);
+            if (!_m_capturesOnly)
+            {
+                this->processTargets(state, quietTargets, fromSquare, MoveType::QUIET, Piece::ROOK);
+            }
         }
     }
 
@@ -333,7 +344,10 @@ namespace engine::game
             Bitboard captureTargets = targets & state.m_teamsOccBB[enemyColor];
 
             this->processTargets(state, captureTargets, fromSquare, MoveType::CAPTURE, Piece::BISHOP);
-            this->processTargets(state, quietTargets, fromSquare, MoveType::QUIET, Piece::BISHOP);
+            if (!_m_capturesOnly)
+            {
+                this->processTargets(state, quietTargets, fromSquare, MoveType::QUIET, Piece::BISHOP);
+            }
         }
     }
 
@@ -371,7 +385,10 @@ namespace engine::game
             Bitboard captureTargets = targets & state.m_teamsOccBB[enemyColor];
 
             this->processTargets(state, captureTargets, fromSquare, MoveType::CAPTURE, Piece::QUEEN);
-            this->processTargets(state, quietTargets, fromSquare, MoveType::QUIET, Piece::QUEEN);
+            if (!_m_capturesOnly)
+            {
+                this->processTargets(state, quietTargets, fromSquare, MoveType::QUIET, Piece::QUEEN);
+            }
         }
     }
 
@@ -391,19 +408,22 @@ namespace engine::game
         Bitboard captureTargets = targets & state.m_teamsOccBB[enemyColor];
 
         // Generate Castling targets
-        if (state.m_sideToMove == Color::WHITE && !state.m_isChecked)
+        if (state.m_sideToMove == Color::WHITE && !state.m_isChecked && !_m_capturesOnly)
         {
             getCastlingMoves<Castling::WHITE_KING_SIDE>(state, fromSquare);
             getCastlingMoves<Castling::WHITE_QUEEN_SIDE>(state, fromSquare);
         }
-        else if (state.m_sideToMove == Color::BLACK && !state.m_isChecked)
+        else if (state.m_sideToMove == Color::BLACK && !state.m_isChecked && !_m_capturesOnly)
         {
             getCastlingMoves<Castling::BLACK_KING_SIDE>(state, fromSquare);
             getCastlingMoves<Castling::BLACK_QUEEN_SIDE>(state, fromSquare);
         }
 
         this->processTargets(state, captureTargets, fromSquare, MoveType::CAPTURE, Piece::KING);
-        this->processTargets(state, quietTargets, fromSquare, MoveType::QUIET, Piece::KING);
+        if (!_m_capturesOnly)
+        {
+            this->processTargets(state, quietTargets, fromSquare, MoveType::QUIET, Piece::KING);
+        }
     }
 
     void MoveList::generateAllMoves(State& state) noexcept
@@ -430,5 +450,14 @@ namespace engine::game
 
         // GAME OVER BABY
         state.m_isCheckMate = state.m_isChecked && (_m_size == 0);
+    }
+
+    void MoveList::generateCaptures(State& state) noexcept
+    {
+        assert(!state.m_isChecked && "In check, every evasion counts : generate all the moves");
+
+        _m_capturesOnly = true;
+        this->generateAllMoves(state);
+        _m_capturesOnly = false;
     }
 } // namespace engine::game

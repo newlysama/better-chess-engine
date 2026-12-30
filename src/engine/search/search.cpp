@@ -667,12 +667,20 @@ namespace engine::search
             alpha = std::max(alpha, bestScore);
         }
 
-        // The moves are only needed now : most positions stop at the stand pat. A stalemate is only seen here
+        // The moves are only needed now : most positions stop at the stand pat. In check, every evasion (a mate
+        // is seen here); otherwise only the captures and promotions (a stalemate isn't seen without the other moves)
         MoveList& moves = this->moves();
-        moves.generateAllMoves(m_game.m_state);
-        if (moves.size() == 0)
+        if (inCheck)
         {
-            return inCheck ? -MATE + ply : DRAW;
+            moves.generateAllMoves(m_game.m_state);
+            if (moves.size() == 0)
+            {
+                return -MATE + ply;
+            }
+        }
+        else
+        {
+            moves.generateCaptures(m_game.m_state);
         }
 
         // Captures and promotions (every move when in check), best first
