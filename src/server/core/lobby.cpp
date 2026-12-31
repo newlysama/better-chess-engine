@@ -135,7 +135,7 @@ namespace server::core
         if (RoomEntry* entry = this->findRoomOf(player))
         {
             entry->lastActivity = now;
-            this->broadcastState(entry->room, out);
+            this->broadcastState(entry->room, now, out);
         }
 
         return out;
@@ -183,6 +183,22 @@ namespace server::core
         return removed;
     }
 
+    std::vector<Outgoing> Lobby::checkClocks(Clock::time_point now)
+    {
+        std::vector<Outgoing> out;
+
+        for (auto& [code, entry] : m_rooms)
+        {
+            if (entry.room.checkFlag(now))
+            {
+                entry.lastActivity = now;
+                this->broadcastState(entry.room, now, out);
+            }
+        }
+
+        return out;
+    }
+
     std::vector<EngineRequest> Lobby::takeEngineRequests()
     {
         return std::exchange(m_engineRequests, {});
@@ -203,6 +219,12 @@ namespace server::core
         RoomEntry& entry = it->second;
         entry.engineRequest = 0;
 
+        if (entry.room.checkFlag(now))
+        {
+            this->broadcastState(entry.room, now, out);
+            return out;
+        }
+
         if (!entry.room.isEngineToMove())
         {
             return out;
@@ -214,7 +236,7 @@ namespace server::core
             return out;
         }
 
-        std::expected<void, std::string> played = entry.room.playMove(ENGINE_TOKEN, uci.value());
+        std::expected<void, std::string> played = entry.room.playMove(ENGINE_TOKEN, uci.value(), now);
         if (!played)
         {
             SERVER_LOG_ERROR("Room {}: the engine's move {} was refused: {}", code, uci.value(), played.error());
@@ -222,8 +244,8 @@ namespace server::core
         }
 
         entry.lastActivity = now;
-        this->broadcastState(entry.room, out);
-        this->scheduleEngine(entry);
+        this->broadcastState(entry.room, now, out);
+        this->scheduleEngine(entry, now);
 
         return out;
     }
@@ -304,7 +326,7 @@ namespace server::core
         {
             entry->lastActivity = ctx.now;
             ctx.out.push_back({ctx.connection, this->buildRoomJoined(entry->room, player->token)});
-            this->broadcastState(entry->room, ctx.out);
+            this->broadcastState(entry->room, ctx.now, ctx.out);
         }
     }
 
@@ -360,6 +382,14 @@ namespace server::core
             return;
         }
 
+        std::string timeStr = getString(ctx.message, "time").value_or("none");
+        std::optional<TimeControl> timeControl = parseTimeControl(timeStr);
+        if (!timeControl.has_value() && timeStr != "none")
+        {
+            this->reject(ctx, std::format("Invalid time control: {}", timeStr));
+            return;
+        }
+
         if (std::expected<void, std::string> left = this->leaveRoom(player, ctx.now, ctx.out); !left)
         {
             this->reject(ctx, left.error());
@@ -367,16 +397,22 @@ namespace server::core
         }
 
         std::string code = this->generateCode();
-        RoomEntry& entry = m_rooms.emplace(code, RoomEntry{Room{code}, ctx.now}).first->second;
+        RoomEntry& entry = m_rooms
+                               .emplace(code,
+                                        RoomEntry{
+                                            Room{code, timeControl},
+                                            ctx.now
+        })
+                               .first->second;
 
         // A new room always has free seats
-        [[maybe_unused]] auto seated = entry.room.takeSeat(player.token, color);
+        [[maybe_unused]] auto seated = entry.room.takeSeat(player.token, color, ctx.now);
         player.roomCode = code;
 
         if (againstEngine)
         {
             [[maybe_unused]] auto engineSeated =
-                entry.room.seatEngine(color == Color::WHITE ? Color::BLACK : Color::WHITE, level.value());
+                entry.room.seatEngine(color == Color::WHITE ? Color::BLACK : Color::WHITE, level.value(), ctx.now);
 
             SERVER_LOG_INFO("Player {} created room {} against the engine ({}), game started", player.name, code,
                             toString(level.value()));
@@ -387,8 +423,8 @@ namespace server::core
         }
 
         ctx.out.push_back({ctx.connection, this->buildRoomJoined(entry.room, player.token)});
-        this->broadcastState(entry.room, ctx.out);
-        this->scheduleEngine(entry);
+        this->broadcastState(entry.room, ctx.now, ctx.out);
+        this->scheduleEngine(entry, ctx.now);
     }
 
     void Lobby::handleJoinRoom(Context& ctx)
@@ -429,7 +465,7 @@ namespace server::core
         {
             ctx.out.push_back({ctx.connection, this->buildRoomJoined(room, player.token)});
             ctx.out.push_back({
-                ctx.connection, json{{"type", "state"}, {"room", this->buildState(room)}}
+                ctx.connection, json{{"type", "state"}, {"room", this->buildState(room, ctx.now)}}
                  .dump()
             });
             return;
@@ -448,8 +484,9 @@ namespace server::core
         }
 
         // The room still exists : leaving another room can't remove this one, which has a seated player
-        std::expected<void, std::string> joined =
-            as == "player" ? room.takeSeat(player.token, room.getFreeSeat().value()) : room.addSpectator(player.token);
+        std::expected<void, std::string> joined = as == "player"
+                                                    ? room.takeSeat(player.token, room.getFreeSeat().value(), ctx.now)
+                                                    : room.addSpectator(player.token);
 
         if (!joined)
         {
@@ -470,7 +507,7 @@ namespace server::core
         }
 
         ctx.out.push_back({ctx.connection, this->buildRoomJoined(room, player.token)});
-        this->broadcastState(room, ctx.out);
+        this->broadcastState(room, ctx.now, ctx.out);
     }
 
     void Lobby::handleLeaveRoom(Context& ctx)
@@ -502,6 +539,14 @@ namespace server::core
         }
 
         Room& room = entry->room;
+
+        // The time ran out before this action : the game is over
+        if (room.checkFlag(ctx.now))
+        {
+            this->broadcastState(room, ctx.now, ctx.out);
+            return;
+        }
+
         std::expected<void, std::string> result;
 
         if (type == "move")
@@ -513,7 +558,7 @@ namespace server::core
                 return;
             }
 
-            result = room.playMove(player.token, uci.value());
+            result = room.playMove(player.token, uci.value(), ctx.now);
         }
         else if (type == "resign")
         {
@@ -543,8 +588,8 @@ namespace server::core
         }
 
         entry->lastActivity = ctx.now;
-        this->broadcastState(room, ctx.out);
-        this->scheduleEngine(*entry);
+        this->broadcastState(room, ctx.now, ctx.out);
+        this->scheduleEngine(*entry, ctx.now);
     }
 
     /*----------------------------------------*
@@ -613,7 +658,7 @@ namespace server::core
             return std::expected<void, std::string>{};
         }
 
-        this->broadcastState(room, out);
+        this->broadcastState(room, now, out);
         return std::expected<void, std::string>{};
     }
 
@@ -652,13 +697,14 @@ namespace server::core
         return participants;
     }
 
-    void Lobby::broadcastState(const Room& room, std::vector<Outgoing>& out) const
+    void Lobby::broadcastState(const Room& room, Clock::time_point now, std::vector<Outgoing>& out) const
     {
-        std::string payload = json{
-            {"type", "state"                      },
-            {"room", this->buildState(
-                         room)}
-        }.dump();
+        std::string payload =
+            json{
+                {"type", "state"},
+                {"room", this->buildState(room, now)}
+        }
+                .dump();
 
         for (const std::string& token : this->getParticipants(room))
         {
@@ -671,7 +717,7 @@ namespace server::core
         }
     }
 
-    json Lobby::buildState(const Room& room) const
+    json Lobby::buildState(const Room& room, Clock::time_point now) const
     {
         const engine::game::Game& game = room.getGame();
 
@@ -731,6 +777,19 @@ namespace server::core
             };
         }
 
+        json clock = nullptr;
+        if (const std::optional<TimeControl>& timeControl = room.getTimeControl())
+        {
+            clock = {
+                {"white", room.getRemaining(Color::WHITE, now).count()},
+                {"black", room.getRemaining(Color::BLACK, now).count()},
+                {"increment", timeControl->increment.count()},
+                {"control",
+                 std::format("{}+{}", std::chrono::duration_cast<std::chrono::minutes>(timeControl->initial).count(),
+                 std::chrono::duration_cast<std::chrono::seconds>(timeControl->increment).count())}
+            };
+        }
+
         return {
             {"code",         room.getCode()                                                                             },
             {"phase",        toString(room.getPhase())                                                                  },
@@ -745,6 +804,7 @@ namespace server::core
             {"drawOffer",    room.getDrawOffer().has_value() ? json(colorToString(room.getDrawOffer().value())) : json()},
             {"canClaimDraw", room.canClaimDraw()                                                                        },
             {"result",       result                                                                                     },
+            {"clock",        clock                                                                                      },
         };
     }
 
@@ -770,16 +830,27 @@ namespace server::core
             .dump();
     }
 
-    void Lobby::scheduleEngine(RoomEntry& entry)
+    void Lobby::scheduleEngine(RoomEntry& entry, Clock::time_point now)
     {
         if (entry.engineRequest != 0 || !entry.room.isEngineToMove())
         {
             return;
         }
 
+        const Room& room = entry.room;
+        const EngineLevel level = room.getEngineLevel().value();
+
+        // A share of the time left : the engine never runs out of time (Max plays faster, it doesn't wait)
+        std::chrono::milliseconds budget{0};
+        if (const std::optional<TimeControl>& timeControl = room.getTimeControl())
+        {
+            const std::chrono::milliseconds remaining = room.getRemaining(room.getEngineColor().value(), now);
+            budget = remaining / (level == EngineLevel::MAX ? 20 : 30) + timeControl->increment / 2;
+            budget = std::max(budget, std::chrono::milliseconds{1});
+        }
+
         entry.engineRequest = m_nextEngineRequest++;
-        m_engineRequests.push_back(
-            {entry.room.getCode(), entry.engineRequest, entry.room.getGame(), entry.room.getEngineLevel().value()});
+        m_engineRequests.push_back({room.getCode(), entry.engineRequest, room.getGame(), level, budget});
 
         SERVER_LOG_DEBUG("Room {}: engine move requested ({})", entry.room.getCode(), entry.engineRequest);
     }
