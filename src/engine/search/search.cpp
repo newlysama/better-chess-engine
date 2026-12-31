@@ -32,6 +32,10 @@ namespace engine::search
         constexpr int HISTORY_MAX = 50'000;         // History scores stay below the killers
         constexpr int BAD_CAPTURE_SCORE = -100'000; // + MVV-LVA : captures losing material, after the quiet moves
 
+        // Evaluation cache : 65,536 entries (512 KiB), indexed by the hash's low bits
+        constexpr std::size_t EVAL_CACHE_SIZE = 1 << 16;
+        constexpr uint64_t EVAL_CACHE_MASK = EVAL_CACHE_SIZE - 1;
+
         // Delta pruning : a capture that can't bring the score back near alpha, even with this margin, is skipped
         constexpr int DELTA_MARGIN = 200;
 
@@ -133,8 +137,28 @@ namespace engine::search
         : m_unmake(MAX_PLY)
         , m_moveLists(MAX_PLY)
         , m_tt(ttSizeMb)
+        , m_evalCache(EVAL_CACHE_SIZE, 0ULL)
         , m_pv(MAX_PLY)
     {
+    }
+
+    int Searcher::staticEval() noexcept
+    {
+        // The evaluation only depends on the pieces and the side to move, which the hash covers. Its low bits pick
+        // the entry, which holds its other bits : the whole hash is checked
+        const uint64_t key = m_game.m_state.m_hash;
+        uint64_t& entry = m_evalCache[key & EVAL_CACHE_MASK];
+        if (entry != 0 && (entry & ~EVAL_CACHE_MASK) == (key & ~EVAL_CACHE_MASK))
+        {
+            return static_cast<int16_t>(entry & EVAL_CACHE_MASK);
+        }
+
+        const int eval = evaluate(m_game.m_state);
+        if (eval >= INT16_MIN && eval <= INT16_MAX)
+        {
+            entry = (key & ~EVAL_CACHE_MASK) | static_cast<uint16_t>(eval);
+        }
+        return eval;
     }
 
     void Searcher::clear() noexcept
@@ -380,8 +404,10 @@ namespace engine::search
                 const Piece victim = move.getMoveType() == MoveType::EN_PASSANT
                                        ? Piece::PAWN
                                        : state.m_pieceAt[them][move.getToSquare()];
-                // Captures losing material (static exchange evaluation) are searched last
-                score = (see(state, move) >= 0 ? CAPTURE_SCORE : BAD_CAPTURE_SCORE) + PIECE_VALUES[victim] * 10 -
+                // Captures losing material (static exchange evaluation) are searched last. Taking a piece worth
+                // at least the capturing one can't lose material : no need for the exchange evaluation
+                const bool good = SEE_VALUES[victim] >= SEE_VALUES[move.getFromPiece()] || see(state, move) >= 0;
+                score = (good ? CAPTURE_SCORE : BAD_CAPTURE_SCORE) + PIECE_VALUES[victim] * 10 -
                         PIECE_VALUES[move.getFromPiece()] / 10;
                 if (move.isPromotion())
                 {
@@ -450,7 +476,7 @@ namespace engine::search
 
         if (ply >= static_cast<int>(MAX_PLY) - 1)
         {
-            return evaluate(state);
+            return this->staticEval();
         }
 
         // Escaping a check is forced : look one ply further
@@ -483,7 +509,7 @@ namespace engine::search
         }
 
         // Static evaluation, for the pruning decisions (meaningless in check : every evasion is searched)
-        const int staticEval = inCheck ? -INF : evaluate(state);
+        const int staticEval = inCheck ? -INF : this->staticEval();
 
         // Reverse futility pruning : near the leaves, a position far above beta will most likely stay above it
         if (!pvNode && !inCheck && ply > 0 && depth <= RFP_MAX_DEPTH && !isMateScore(beta) &&
@@ -649,7 +675,7 @@ namespace engine::search
 
         if (ply >= static_cast<int>(MAX_PLY) - 1)
         {
-            return evaluate(state);
+            return this->staticEval();
         }
 
         // Stand pat : the side to move can usually do at least as well as the current position,
@@ -657,7 +683,7 @@ namespace engine::search
         int bestScore = -INF;
         if (!inCheck)
         {
-            bestScore = evaluate(state);
+            bestScore = this->staticEval();
             if (bestScore >= beta)
             {
                 return bestScore;
@@ -665,12 +691,20 @@ namespace engine::search
             alpha = std::max(alpha, bestScore);
         }
 
-        // The moves are only needed now : most positions stop at the stand pat. A stalemate is only seen here
+        // The moves are only needed now : most positions stop at the stand pat. In check, every evasion (a mate
+        // is seen here); otherwise only the captures and promotions (a stalemate isn't seen without the other moves)
         MoveList& moves = this->moves();
-        moves.generateAllMoves(m_game.m_state);
-        if (moves.size() == 0)
+        if (inCheck)
         {
-            return inCheck ? -MATE + ply : DRAW;
+            moves.generateAllMoves(m_game.m_state);
+            if (moves.size() == 0)
+            {
+                return -MATE + ply;
+            }
+        }
+        else
+        {
+            moves.generateCaptures(m_game.m_state);
         }
 
         // Captures and promotions (every move when in check), best first

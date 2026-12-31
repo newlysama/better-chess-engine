@@ -9,6 +9,8 @@
 
 #include "server/core/room.h"
 
+#include <algorithm>
+#include <bit>
 #include <format>
 
 #include "logging/logging.h"
@@ -30,14 +32,42 @@ namespace server::core
         }
     } // namespace
 
-    Room::Room(std::string code) noexcept
+    bool canCheckmate(const engine::game::Game& game, Color color) noexcept
+    {
+        using engine::core::Piece;
+        const auto& bb = game.m_state.m_piecesBB[color];
+        return (bb[Piece::PAWN].m_data | bb[Piece::ROOK].m_data | bb[Piece::QUEEN].m_data) != 0ULL ||
+               std::popcount(bb[Piece::KNIGHT].m_data | bb[Piece::BISHOP].m_data) >= 2;
+    }
+
+    std::optional<TimeControl> parseTimeControl(std::string_view text) noexcept
+    {
+        using namespace std::chrono_literals;
+        if (text == "3+2")
+            return TimeControl{3min, 2s};
+        if (text == "5+3")
+            return TimeControl{5min, 3s};
+        if (text == "10+5")
+            return TimeControl{10min, 5s};
+        if (text == "15+10")
+            return TimeControl{15min, 10s};
+        return std::nullopt;
+    }
+
+    Room::Room(std::string code, std::optional<TimeControl> timeControl) noexcept
         : m_code(std::move(code))
         , m_game{}
         , m_seats{}
+        , m_timeControl(timeControl)
     {
+        if (m_timeControl.has_value())
+        {
+            m_remaining.fill(m_timeControl->initial);
+        }
     }
 
-    std::expected<void, std::string> Room::takeSeat(const std::string& token, Color color) noexcept
+    std::expected<void, std::string> Room::takeSeat(const std::string& token, Color color,
+                                                    Clock::time_point now) noexcept
     {
         if (m_phase != RoomPhase::WAITING)
         {
@@ -60,6 +90,7 @@ namespace server::core
         if (m_seats[Color::WHITE].has_value() && m_seats[Color::BLACK].has_value())
         {
             m_phase = RoomPhase::PLAYING;
+            m_turnStart = now;
         }
 
         return std::expected<void, std::string>{};
@@ -82,9 +113,9 @@ namespace server::core
         return std::expected<void, std::string>{};
     }
 
-    std::expected<void, std::string> Room::seatEngine(Color color, EngineLevel level) noexcept
+    std::expected<void, std::string> Room::seatEngine(Color color, EngineLevel level, Clock::time_point now) noexcept
     {
-        std::expected<void, std::string> seated = this->takeSeat(ENGINE_TOKEN, color);
+        std::expected<void, std::string> seated = this->takeSeat(ENGINE_TOKEN, color, now);
         if (seated)
         {
             m_engineLevel = level;
@@ -144,7 +175,8 @@ namespace server::core
         return m_spectators;
     }
 
-    std::expected<void, std::string> Room::playMove(const std::string& token, std::string_view uci) noexcept
+    std::expected<void, std::string> Room::playMove(const std::string& token, std::string_view uci,
+                                                    Clock::time_point now) noexcept
     {
         std::expected<Color, std::string> color = this->checkPlayer(token);
         if (!color)
@@ -157,6 +189,11 @@ namespace server::core
             return std::unexpected("It is not your turn");
         }
 
+        if (this->checkFlag(now))
+        {
+            return std::unexpected("Your time is up");
+        }
+
         std::expected<void, std::string> played = m_game.playUciMove(uci);
         if (!played)
         {
@@ -164,6 +201,14 @@ namespace server::core
         }
 
         m_drawOffer.reset();
+
+        if (m_timeControl.has_value())
+        {
+            // The flag check above made sure the time spent is less than the time left
+            m_remaining[color.value()] -= std::chrono::duration_cast<std::chrono::milliseconds>(now - m_turnStart);
+            m_remaining[color.value()] += m_timeControl->increment;
+            m_turnStart = now;
+        }
 
         SERVER_LOG_DEBUG("Room {}: {} played {}", m_code, colorToString(color.value()), uci);
 
@@ -299,6 +344,31 @@ namespace server::core
         return m_phase == RoomPhase::PLAYING && (m_game.isThreefoldRepetition() || m_game.isFiftyMovesRule());
     }
 
+    std::chrono::milliseconds Room::getRemaining(Color color, Clock::time_point now) const noexcept
+    {
+        if (m_phase != RoomPhase::PLAYING || color != m_game.m_state.m_sideToMove)
+        {
+            return m_remaining[color];
+        }
+
+        const auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(now - m_turnStart);
+        return std::max(m_remaining[color] - elapsed, std::chrono::milliseconds{0});
+    }
+
+    bool Room::checkFlag(Clock::time_point now) noexcept
+    {
+        const Color color = m_game.m_state.m_sideToMove;
+        if (!m_timeControl.has_value() || m_phase != RoomPhase::PLAYING || this->getRemaining(color, now).count() > 0)
+        {
+            return false;
+        }
+
+        m_remaining[color] = std::chrono::milliseconds{0};
+        const Color opponent = opponentOf(color);
+        this->finish(canCheckmate(m_game, opponent) ? std::optional{opponent} : std::nullopt, EndReason::TIMEOUT);
+        return true;
+    }
+
     std::expected<Color, std::string> Room::checkPlayer(const std::string& token) const noexcept
     {
         std::optional<Color> color = this->getColorOf(token);
@@ -369,6 +439,8 @@ namespace server::core
             return "resignation";
         case EndReason::AGREEMENT:
             return "agreement";
+        case EndReason::TIMEOUT:
+            return "timeout";
         }
         return "unknown";
     }

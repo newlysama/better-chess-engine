@@ -5,7 +5,7 @@
  * default without resetting the other fields.
  */
 import { z } from "zod";
-import { colorSchema, engineLevelSchema } from "../protocol/messages";
+import { colorSchema, engineLevelSchema, timeControlSchema } from "../protocol/messages";
 
 const KEY = "bce.settings";
 
@@ -15,6 +15,7 @@ const settingsSchema = z.object({
   sound: z.boolean().catch(true),
   motion: z.enum(["auto", "off"]).catch("auto"),
   theme: z.enum(["auto", "light", "dark"]).catch("auto"),
+  time: timeControlSchema.catch("10+5"),
 });
 
 export type Settings = z.infer<typeof settingsSchema>;

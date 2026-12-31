@@ -28,13 +28,14 @@ namespace server::network
      *
      * @details
      * Every handler runs on a single-threaded io_context, so the lobby is never accessed concurrently.
-     * Inactive rooms are purged every PURGE_INTERVAL. The engine's moves are searched by an EnginePool,
-     * whose results come back to the io_context.
+     * Inactive rooms are purged every PURGE_INTERVAL, the clocks are checked every CLOCK_INTERVAL. The engine's moves
+     * are searched by an EnginePool, whose results come back to the io_context.
      */
     class WebSocketServer
     {
       public:
         static constexpr std::chrono::seconds PURGE_INTERVAL{60};
+        static constexpr std::chrono::milliseconds CLOCK_INTERVAL{100};
 
         /**
          * @brief Constructor : opens the listening socket.
@@ -82,6 +83,7 @@ namespace server::network
         void accept();
         void onAccept(boost::beast::error_code ec, boost::asio::ip::tcp::socket socket);
         void schedulePurge();
+        void scheduleClocks();
 
         /**
          * @brief Send the lobby's messages to their recipients.
@@ -96,6 +98,7 @@ namespace server::network
         boost::asio::io_context& m_ioc;                                            // Server's io_context
         boost::asio::ip::tcp::acceptor m_acceptor;                                 // Listening socket
         boost::asio::steady_timer m_purgeTimer;                                    // Purge timer
+        boost::asio::steady_timer m_clockTimer;                                    // Clocks timer
         core::Lobby& m_lobby;                                                      // Lobby
         std::unordered_map<core::ConnectionId, std::weak_ptr<Session>> m_sessions; // Opened sessions
         core::ConnectionId m_nextId = 1;                                           // Next connection's id

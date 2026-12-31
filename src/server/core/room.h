@@ -11,6 +11,7 @@
 #define ROOM_H_
 
 #include <array>
+#include <chrono>
 #include <expected>
 #include <optional>
 #include <set>
@@ -23,6 +24,36 @@
 
 namespace server::core
 {
+    using Clock = std::chrono::steady_clock;
+
+    /**
+     * @struct TimeControl
+     * @brief Time of each player for the whole game, and time added after each move.
+     */
+    struct TimeControl
+    {
+        std::chrono::milliseconds initial;   // Time of each player at the start
+        std::chrono::milliseconds increment; // Time added after each move
+    };
+
+    /**
+     * @brief Parse one of the offered time controls : "3+2", "5+3", "10+5" or "15+10" (minutes + seconds).
+     *
+     * @param [in] text : the time control
+     * @return the time control / nothing if it is not offered
+     */
+    std::optional<TimeControl> parseTimeControl(std::string_view text) noexcept;
+
+    /**
+     * @brief Whether a player has the material to checkmate : a pawn, a rook, a queen or two minor pieces.
+     * shortcut: K+N or K+B can still help-mate an opponent with pieces (FIDE rule), counted as a draw here.
+     *
+     * @param [in] game  : the game
+     * @param [in] color : the player
+     * @return whether a checkmate is possible
+     */
+    bool canCheckmate(const engine::game::Game& game, engine::core::Color color) noexcept;
+
     /**
      * @enum  RoomPhase
      * @brief Enum of a room's lifecycle phases.
@@ -50,6 +81,7 @@ namespace server::core
         FIFTY_MOVES = 7,          // Claimed by a player
         RESIGNATION = 8,
         AGREEMENT = 9,
+        TIMEOUT = 10, // A player ran out of time
     };
 
     /**
@@ -69,7 +101,7 @@ namespace server::core
          *
          * @param [in] code : the room's invitation code
          */
-        explicit Room(std::string code) noexcept;
+        explicit Room(std::string code, std::optional<TimeControl> timeControl = std::nullopt) noexcept;
 
         /**
          * @brief Default destructor.
@@ -85,9 +117,11 @@ namespace server::core
          *
          * @param [in] token : the player's session token
          * @param [in] color : the requested seat
+         * @param [in] now   : current time, the clock starts with the game
          * @return nothing / error message if the room is not waiting or the seat is taken
          */
-        std::expected<void, std::string> takeSeat(const std::string& token, engine::core::Color color) noexcept;
+        std::expected<void, std::string> takeSeat(const std::string& token, engine::core::Color color,
+                                                  Clock::time_point now = Clock::now()) noexcept;
 
         /**
          * @brief Free a player's seat. Only possible before the game starts.
@@ -157,9 +191,11 @@ namespace server::core
          *
          * @param [in] token : the player's session token
          * @param [in] uci   : the move in UCI notation
-         * @return nothing / error message if it is not the player's turn or the move is not legal
+         * @param [in] now   : current time, to update the clock
+         * @return nothing / error message if it is not the player's turn, the move is not legal or the time is up
          */
-        std::expected<void, std::string> playMove(const std::string& token, std::string_view uci) noexcept;
+        std::expected<void, std::string> playMove(const std::string& token, std::string_view uci,
+                                                  Clock::time_point now = Clock::now()) noexcept;
 
         /**
          * @brief Resign the game : the opponent wins.
@@ -243,6 +279,33 @@ namespace server::core
         bool canClaimDraw() const noexcept;
 
         /*----------------------------------------*
+         *                 CLOCK                  *
+         *----------------------------------------*/
+
+        inline const std::optional<TimeControl>& getTimeControl() const noexcept
+        {
+            return m_timeControl;
+        }
+
+        /**
+         * @brief Get a player's time left (0 without a clock).
+         *
+         * @param [in] color : the player's color
+         * @param [in] now   : current time
+         * @return the time left, the running turn deducted
+         */
+        std::chrono::milliseconds getRemaining(engine::core::Color color, Clock::time_point now) const noexcept;
+
+        /**
+         * @brief End the game if the player to move ran out of time. The player loses, or draws if the
+         * opponent can't checkmate (a lone king, or a king and a single minor piece).
+         *
+         * @param [in] now : current time
+         * @return whether the game just ended on time
+         */
+        bool checkFlag(Clock::time_point now) noexcept;
+
+        /*----------------------------------------*
          *                 ENGINE                 *
          *----------------------------------------*/
 
@@ -251,9 +314,11 @@ namespace server::core
          *
          * @param [in] color : the engine's color
          * @param [in] level : the engine's level
+         * @param [in] now   : current time, the clock starts with the game
          * @return nothing / error message if the seat is taken
          */
-        std::expected<void, std::string> seatEngine(engine::core::Color color, EngineLevel level) noexcept;
+        std::expected<void, std::string> seatEngine(engine::core::Color color, EngineLevel level,
+                                                    Clock::time_point now = Clock::now()) noexcept;
 
         /**
          * @brief Get the engine's color, if it plays in this room.
@@ -296,15 +361,18 @@ namespace server::core
          */
         void finish(std::optional<engine::core::Color> winner, EndReason reason) noexcept;
 
-        std::string m_code;                                                     // Invitation code
-        RoomPhase m_phase = RoomPhase::WAITING;                                 // Current phase
-        engine::game::Game m_game;                                              // The game
-        std::array<std::optional<std::string>, engine::core::N_COLORS> m_seats; // Players' tokens
-        std::set<std::string> m_spectators;                                     // Spectators' tokens
-        std::optional<engine::core::Color> m_drawOffer;                         // Color offering a draw
-        std::optional<engine::core::Color> m_winner;                            // Winner, nothing on a draw
-        EndReason m_endReason = EndReason::NONE;                                // Why the game ended
-        std::optional<EngineLevel> m_engineLevel;                               // Engine's level, if it plays
+        std::string m_code;                                                          // Invitation code
+        RoomPhase m_phase = RoomPhase::WAITING;                                      // Current phase
+        engine::game::Game m_game;                                                   // The game
+        std::array<std::optional<std::string>, engine::core::N_COLORS> m_seats;      // Players' tokens
+        std::set<std::string> m_spectators;                                          // Spectators' tokens
+        std::optional<engine::core::Color> m_drawOffer;                              // Color offering a draw
+        std::optional<engine::core::Color> m_winner;                                 // Winner, nothing on a draw
+        EndReason m_endReason = EndReason::NONE;                                     // Why the game ended
+        std::optional<EngineLevel> m_engineLevel;                                    // Engine's level, if it plays
+        std::optional<TimeControl> m_timeControl;                                    // Time control, if any
+        std::array<std::chrono::milliseconds, engine::core::N_COLORS> m_remaining{}; // Time left at the turn start
+        Clock::time_point m_turnStart;                                               // Start of the running turn
     };
 
     /**

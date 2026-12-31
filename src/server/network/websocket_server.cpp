@@ -22,6 +22,7 @@ namespace server::network
         : m_ioc(ioc)
         , m_acceptor(ioc)
         , m_purgeTimer(ioc)
+        , m_clockTimer(ioc)
         , m_lobby(lobby)
         , m_enginePool(ioc, engineThreads,
                        [this](const std::string& code, std::uint64_t id, std::optional<std::string> uci) {
@@ -42,6 +43,7 @@ namespace server::network
 
         this->accept();
         this->schedulePurge();
+        this->scheduleClocks();
     }
 
     unsigned short WebSocketServer::getPort() const
@@ -106,6 +108,20 @@ namespace server::network
             }
 
             this->schedulePurge();
+        });
+    }
+
+    void WebSocketServer::scheduleClocks()
+    {
+        m_clockTimer.expires_after(CLOCK_INTERVAL);
+        m_clockTimer.async_wait([this](beast::error_code ec) {
+            if (ec)
+            {
+                return;
+            }
+
+            this->dispatch(m_lobby.checkClocks(core::Clock::now()));
+            this->scheduleClocks();
         });
     }
 

@@ -11,6 +11,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <memory>
 #include <random>
 
 #include "logging/logging.h"
@@ -84,7 +85,7 @@ namespace server::network
 
             const auto start = std::chrono::steady_clock::now();
             std::optional<engine::game::Move> move =
-                core::chooseEngineMove(searcher, request->game, request->level, random, &m_stop);
+                core::chooseEngineMove(searcher, request->game, request->level, random, &m_stop, request->budget);
             const auto elapsed =
                 std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - start);
 
@@ -97,8 +98,26 @@ namespace server::network
             SERVER_LOG_DEBUG("Room {}: engine found {} in {} ms", request->code, uci.value_or("no move"),
                              elapsed.count());
 
-            boost::asio::post(m_ioc, [this, code = request->code, id = request->id, uci = std::move(uci)]() {
-                m_onResult(code, id, uci);
+            // The weaker levels don't answer at once : the rest of their thinking delay, on a timer
+            const std::chrono::milliseconds wait =
+                engine::search::thinkingDelay(request->level, request->game.m_moveList.size(), request->budget,
+                                              random) -
+                elapsed;
+
+            boost::asio::post(m_ioc, [this, wait, code = request->code, id = request->id, uci = std::move(uci)]() {
+                if (wait.count() <= 0)
+                {
+                    m_onResult(code, id, uci);
+                    return;
+                }
+
+                auto timer = std::make_shared<boost::asio::steady_timer>(m_ioc, wait);
+                timer->async_wait([this, timer, code, id, uci](boost::system::error_code ec) {
+                    if (!ec)
+                    {
+                        m_onResult(code, id, uci);
+                    }
+                });
             });
         }
     }

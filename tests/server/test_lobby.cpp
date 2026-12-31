@@ -715,4 +715,123 @@ namespace test
         EXPECT_TRUE(m_lobby.onEngineMove(code, requests[0].id, "e2e4", m_now).empty());
     }
 
+    // ---------------------------------------------------------------------
+    // CLOCK
+    // ---------------------------------------------------------------------
+
+    using namespace std::chrono_literals;
+
+    // Scenario: a room is created with a time control, sent in its state ; an unknown one is refused.
+    TEST_F(LobbyTest, TimeControlAtCreation)
+    {
+        this->hello(1, "alice");
+        this->send(1, {
+                          {"type",  "create_room"},
+                          {"color", "white"      },
+                          {"time",  "5+3"        }
+        });
+        json clock = this->last(1, "state")["room"]["clock"];
+        EXPECT_EQ(clock["white"], 300'000);
+        EXPECT_EQ(clock["black"], 300'000);
+        EXPECT_EQ(clock["increment"], 3'000);
+        EXPECT_EQ(clock["control"], "5+3");
+
+        this->send(1, {
+                          {"type",  "create_room"},
+                          {"color", "white"      },
+                          {"time",  "1+0"        }
+        });
+        EXPECT_EQ(this->last(1, "error")["message"], "Invalid time control: 1+0");
+
+        this->createRoom(1);
+        EXPECT_TRUE(this->last(1, "state")["room"]["clock"].is_null());
+    }
+
+    // Scenario: the lobby ends a game whose player to move ran out of time, and tells both players.
+    TEST_F(LobbyTest, FlagFallsBetweenMessages)
+    {
+        this->hello(1, "alice");
+        this->hello(2, "bob");
+        this->send(1, {
+                          {"type",  "create_room"},
+                          {"color", "white"      },
+                          {"time",  "3+2"        }
+        });
+        std::string code = this->last(1, "room_joined")["code"];
+        this->send(2, {
+                          {"type", "join_room"},
+                          {"code", code       }
+        });
+
+        EXPECT_TRUE(m_lobby.checkClocks(m_now + 179s).empty());
+        m_out = m_lobby.checkClocks(m_now + 180s);
+        for (ConnectionId connection : {1, 2})
+        {
+            json state = this->last(connection, "state")["room"];
+            EXPECT_EQ(state["result"]["reason"], "timeout");
+            EXPECT_EQ(state["result"]["winner"], "black");
+            EXPECT_EQ(state["clock"]["white"], 0);
+        }
+        EXPECT_TRUE(m_lobby.checkClocks(m_now + 181s).empty());
+    }
+
+    // Scenario: a move sent after the time ran out ends the game instead.
+    TEST_F(LobbyTest, LateMoveEndsTheGame)
+    {
+        this->hello(1, "alice");
+        this->hello(2, "bob");
+        this->send(1, {
+                          {"type",  "create_room"},
+                          {"color", "white"      },
+                          {"time",  "3+2"        }
+        });
+        std::string code = this->last(1, "room_joined")["code"];
+        this->send(2, {
+                          {"type", "join_room"},
+                          {"code", code       }
+        });
+
+        m_now += 181s;
+        this->send(1, {
+                          {"type", "move"},
+                          {"uci",  "e2e4"}
+        });
+        EXPECT_EQ(this->last(2, "state")["room"]["result"]["reason"], "timeout");
+        EXPECT_TRUE(this->last(1, "state")["room"]["moves"].empty());
+    }
+
+    // Scenario: on a clock, the engine gets a share of its time left ; Max a larger one, none without a clock.
+    TEST_F(LobbyTest, EngineTimeBudget)
+    {
+        this->hello(1, "alice");
+        for (const auto& [level, budget] : {
+                 std::pair{"hard", 600'000 / 30 + 2'500},
+                 std::pair{"max",  600'000 / 20 + 2'500}
+        })
+        {
+            this->send(1, {
+                              {"type",     "create_room"},
+                              {"color",    "black"      },
+                              {"opponent", "ai"         },
+                              {"level",    level        },
+                              {"time",     "10+5"       }
+            });
+            std::vector<EngineRequest> requests = m_lobby.takeEngineRequests();
+            ASSERT_EQ(requests.size(), 1);
+            EXPECT_EQ(requests[0].budget, std::chrono::milliseconds{budget});
+            this->send(1, {
+                              {"type", "resign"}
+            });
+        }
+
+        this->send(1, {
+                          {"type",     "create_room"},
+                          {"color",    "black"      },
+                          {"opponent", "ai"         }
+        });
+        std::vector<EngineRequest> requests = m_lobby.takeEngineRequests();
+        ASSERT_EQ(requests.size(), 1);
+        EXPECT_EQ(requests[0].budget.count(), 0);
+    }
+
 } // namespace test

@@ -10,6 +10,7 @@
 #ifndef MASKS_H_
 #define MASKS_H_
 
+#include <bit>
 #include <cstdint>
 #include <cstdlib>
 
@@ -380,6 +381,35 @@ namespace engine::board
         return masks;
     }
     inline constexpr core::BetweenMasks BETWEEN_MASKS = initBetweenMasks();
+
+    /**
+     * @brief Builds 'line through 2 squares' masks : the whole rank, file or diagonal through both squares
+     * (empty if they aren't aligned). A piece pinned to its king can only move on the line through both.
+     *
+     * @return core::BetweenMasks : the masks for each pair of squares
+     */
+    inline consteval core::BetweenMasks initLineMasks() noexcept
+    {
+        core::BetweenMasks masks{};
+
+        for (int from = 0; from < 64; from++)
+        {
+            for (int direction = 0; direction < core::Direction::N_DIRECTIONS; direction++)
+            {
+                // N / S, E / W, NE / SW, NW / SE
+                const int opposite = direction < core::Direction::NORTH_EAST ? direction ^ 1 : 11 - direction;
+                const Bitboard line = RAY_MASKS[from][direction] | RAY_MASKS[from][opposite] | Bitboard{1ULL << from};
+
+                for (uint64_t ray = RAY_MASKS[from][direction].m_data; ray; ray &= ray - 1)
+                {
+                    masks[from][std::countr_zero(ray)] = line;
+                }
+            }
+        }
+
+        return masks;
+    }
+    inline constexpr core::BetweenMasks LINE_MASKS = initLineMasks();
 
     /**
      * @brief Builds pawns attacks masks, depending on the color.

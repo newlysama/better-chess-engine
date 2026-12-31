@@ -100,4 +100,20 @@ namespace test
         EXPECT_LT(std::chrono::steady_clock::now() - start, 500ms);
     }
 
+    TEST(EnginePlayerTest, ThinkingDelay)
+    {
+        std::mt19937 random(3);
+
+        EXPECT_EQ(thinkingDelay(EngineLevel::MAX, 20, 0ms, random), 0ms);
+        EXPECT_EQ(thinkingDelay(EngineLevel::EASY, 1, 0ms, random), 300ms);
+        EXPECT_EQ(thinkingDelay(EngineLevel::MEDIUM, 20, 500ms, random), 500ms);
+
+        for (int i = 0; i < 100; i++)
+        {
+            const std::chrono::milliseconds delay = thinkingDelay(EngineLevel::HARD, 20, 0ms, random);
+            EXPECT_GE(delay, 1000ms);
+            EXPECT_LE(delay, 3000ms);
+        }
+    }
+
 } // namespace test
