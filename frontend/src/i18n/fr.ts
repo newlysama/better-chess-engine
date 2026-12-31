@@ -95,6 +95,7 @@ export const fr: Record<MessageKey, string> = {
   "reason.threefold_repetition": "Triple répétition",
   "reason.fifty_moves": "Règle des 50 coups",
   "reason.agreement": "D'un commun accord",
+  "reason.timeout": "Temps écoulé",
 
   "end.rematch": "Revanche",
   "end.rematchAgainst": "Revanche contre {character}",
@@ -113,6 +114,8 @@ export const fr: Record<MessageKey, string> = {
   "home.playEngine": "Jouer contre le moteur",
   "home.engineLevel": "Niveau du moteur",
   "home.engineColor": "Ta couleur contre le moteur",
+  "home.timeControl": "Cadence (minutes + secondes par coup)",
+  "time.none": "Sans limite",
   "home.against": "face à {character}",
   "home.inviteFriend": "Inviter un ami",
   "home.haveCode": "J'ai un code",

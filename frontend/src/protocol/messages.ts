@@ -25,11 +25,25 @@ export const endReasonSchema = z.enum([
   "fifty_moves",
   "resignation",
   "agreement",
+  "timeout",
 ]);
 export type EndReason = z.infer<typeof endReasonSchema>;
 
 export const engineLevelSchema = z.enum(["easy", "medium", "hard", "max"]);
 export type EngineLevel = z.infer<typeof engineLevelSchema>;
+
+// Offered time controls (minutes + seconds per move), "none" : no clock
+export const timeControlSchema = z.enum(["none", "3+2", "5+3", "10+5", "15+10"]);
+export type TimeControl = z.infer<typeof timeControlSchema>;
+
+// Time left of each player (ms) when the state was sent : the running side's clock keeps going
+export const clockSchema = z.object({
+  white: z.number().nonnegative(),
+  black: z.number().nonnegative(),
+  increment: z.number().nonnegative(),
+  control: timeControlSchema,
+});
+export type ClockState = z.infer<typeof clockSchema>;
 
 export const playerSchema = z.object({
   name: z.string(),
@@ -61,6 +75,7 @@ export const roomStateSchema = z.object({
       reason: endReasonSchema,
     })
     .nullable(),
+  clock: clockSchema.nullish(), // No clock
 });
 export type RoomState = z.infer<typeof roomStateSchema>;
 
@@ -78,7 +93,13 @@ export type ServerMessage = z.infer<typeof serverMessageSchema>;
  */
 export type ClientMessage =
   | { type: "hello"; name?: string; token?: string }
-  | { type: "create_room"; color: Color | "random"; opponent: "human" | "ai"; level?: EngineLevel }
+  | {
+      type: "create_room";
+      color: Color | "random";
+      opponent: "human" | "ai";
+      level?: EngineLevel;
+      time?: TimeControl;
+    }
   | { type: "join_room"; code: string; as: "player" | "spectator" }
   | { type: "leave_room" }
   | { type: "move"; uci: string }

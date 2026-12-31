@@ -21,6 +21,7 @@ import {
   type Role,
   type RoomState,
   type ServerMessage,
+  type TimeControl,
 } from "./protocol/messages";
 
 interface AppState {
@@ -31,10 +32,11 @@ interface AppState {
   route: Route;
   role: Role | null;
   room: RoomState | null;
+  roomReceivedAt: number; // When the room state arrived (performance.now()) : the running clock counts from it
   pendingJoin: { code: string; as: "player" | "spectator" } | null; // join_room sent or queued, not answered yet
   queue: ClientMessage[]; // Room action tapped before the session was open : sent after welcome (at most 1)
   errorCount: number; // Number of errors received : a pending move is cancelled by an error
-  lastSetup: { color: Color | "random"; engine?: EngineLevel } | null; // Last room created
+  lastSetup: { color: Color | "random"; engine?: EngineLevel; time?: TimeControl } | null; // Last room created
   rematching: boolean; // A rematch create_room waits for its answer
   rematchError: string | null; // Server text of a failed rematch : the end screen shows it
 
@@ -43,7 +45,7 @@ interface AppState {
   retry: () => void;
   setName: (name: string) => void;
   navigate: (route: Route) => void;
-  createRoom: (color: Color | "random", engine?: EngineLevel) => void;
+  createRoom: (color: Color | "random", engine?: EngineLevel, time?: TimeControl) => void;
   rematch: (opts?: { levelUp?: boolean }) => void;
   joinRoom: (code: string, as: "player" | "spectator") => void;
   leaveRoom: () => void;
@@ -137,7 +139,7 @@ export const useStore = create<AppState>()((set, get) => {
 
       case "state":
         if (get().role !== null) {
-          set({ room: message.room });
+          set({ room: message.room, roomReceivedAt: performance.now() });
         }
         break;
 
@@ -206,6 +208,7 @@ export const useStore = create<AppState>()((set, get) => {
     route: parseRoute(window.location.pathname, window.location.search),
     role: null,
     room: null,
+    roomReceivedAt: 0,
     pendingJoin: null,
     queue: [],
     errorCount: 0,
@@ -262,12 +265,12 @@ export const useStore = create<AppState>()((set, get) => {
       }
     },
 
-    createRoom: (color, engine) => {
-      set({ lastSetup: engine ? { color, engine } : { color } });
+    createRoom: (color, engine, time) => {
+      set({ lastSetup: { color, engine, time } });
       send(
         engine
-          ? { type: "create_room", color, opponent: "ai", level: engine }
-          : { type: "create_room", color, opponent: "human" },
+          ? { type: "create_room", color, opponent: "ai", level: engine, time }
+          : { type: "create_room", color, opponent: "human", time },
       );
     },
 
@@ -279,12 +282,14 @@ export const useStore = create<AppState>()((set, get) => {
       // Swap the colour actually played; the opponent's seat tells engine or friend
       const color: Color = role === "white" ? "black" : "white";
       const opponent = room.players[color];
+      // Same time control as the game just played
+      const time = room.clock?.control ?? "none";
       set({ rematching: true, rematchError: null });
       if (opponent?.ai) {
         const level = opponent.level ?? lastSetup?.engine ?? "medium";
-        get().createRoom(color, levelUp ? (levelAfter(level) ?? level) : level);
+        get().createRoom(color, levelUp ? (levelAfter(level) ?? level) : level, time);
       } else {
-        get().createRoom(color);
+        get().createRoom(color, undefined, time);
       }
     },
 

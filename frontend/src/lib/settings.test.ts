@@ -19,7 +19,14 @@ afterEach(() => {
 describe("settings", () => {
   it("falls back to the defaults on corrupt JSON", () => {
     localStorage.setItem(KEY, "{not json");
-    expect(loadSettings()).toEqual({ level: "medium", color: "white", sound: true, motion: "auto", theme: "auto" });
+    expect(loadSettings()).toEqual({
+      level: "medium",
+      color: "white",
+      sound: true,
+      motion: "auto",
+      theme: "auto",
+      time: "10+5",
+    });
   });
 
   it("keeps a saved value", () => {
@@ -29,7 +36,14 @@ describe("settings", () => {
 
   it("replaces an unknown level with the default and keeps the other fields", () => {
     localStorage.setItem(KEY, JSON.stringify({ level: "godlike", color: "black" }));
-    expect(loadSettings()).toEqual({ level: "medium", color: "black", sound: true, motion: "auto", theme: "auto" });
+    expect(loadSettings()).toEqual({
+      level: "medium",
+      color: "black",
+      sound: true,
+      motion: "auto",
+      theme: "auto",
+      time: "10+5",
+    });
   });
 
   it("reduces motion when motion is off", () => {

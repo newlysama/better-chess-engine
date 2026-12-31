@@ -69,8 +69,15 @@ export class HomePage {
   async playEngine(
     level: "Easy" | "Medium" | "Hard" | "Max",
     color: "White" | "Random" | "Black" = "White",
+    time?: "No limit" | "3+2" | "5+3" | "10+5" | "15+10",
   ): Promise<string> {
     await this.page.getByRole("radiogroup", { name: "Engine level" }).getByRole("radio", { name: level }).click();
+    if (time) {
+      await this.page
+        .getByRole("radiogroup", { name: /^Time control/ })
+        .getByRole("radio", { name: time, exact: true })
+        .click();
+    }
     await this.page
       .getByRole("radiogroup", { name: "Your color against the engine" })
       .getByRole("radio", { name: color })

@@ -100,6 +100,7 @@ export const en = {
   "reason.threefold_repetition": "Threefold repetition",
   "reason.fifty_moves": "50-move rule",
   "reason.agreement": "By agreement",
+  "reason.timeout": "Out of time",
 
   // End screen
   "end.rematch": "Rematch",
@@ -120,6 +121,8 @@ export const en = {
   "home.playEngine": "Play the engine",
   "home.engineLevel": "Engine level",
   "home.engineColor": "Your color against the engine",
+  "home.timeControl": "Time control (minutes + seconds per move)",
+  "time.none": "No limit",
   "home.against": "against {character}",
   "home.inviteFriend": "Invite a friend",
   "home.haveCode": "I have a code",

@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { ConnectionHandlers } from "./lib/connection";
-import type { ClientMessage } from "./protocol/messages";
+import type { ClientMessage, ClockState } from "./protocol/messages";
 
 const toastError = vi.hoisted(() => vi.fn());
 vi.mock("sonner", () => ({ toast: { error: toastError, info: vi.fn() } }));
@@ -117,6 +117,7 @@ describe("store send queue", () => {
 function finishGame(
   role: "white" | "black",
   opponent: { name: string; ai?: boolean; level?: "easy" | "medium" | "hard" },
+  clock: ClockState | null = null,
 ) {
   const me = { name: "alice", connected: true };
   const other = { connected: true, ...opponent };
@@ -137,6 +138,7 @@ function finishGame(
       drawOffer: null,
       canClaimDraw: false,
       result: { winner: role === "white" ? "black" : "white", reason: "resignation" },
+      clock,
     },
   });
 }
@@ -175,7 +177,7 @@ describe("store rematch", () => {
     finishGame("white", { name: "Engine (Easy)", ai: true, level: "easy" });
 
     store.getState().rematch();
-    expect(lastCreate()).toEqual({ type: "create_room", color: "black", opponent: "ai", level: "easy" });
+    expect(lastCreate()).toEqual({ type: "create_room", color: "black", opponent: "ai", level: "easy", time: "none" });
   });
 
   it("levels up against the engine", async () => {
@@ -184,7 +186,13 @@ describe("store rematch", () => {
     finishGame("white", { name: "Engine (Easy)", ai: true, level: "easy" });
 
     store.getState().rematch({ levelUp: true });
-    expect(lastCreate()).toEqual({ type: "create_room", color: "black", opponent: "ai", level: "medium" });
+    expect(lastCreate()).toEqual({
+      type: "create_room",
+      color: "black",
+      opponent: "ai",
+      level: "medium",
+      time: "none",
+    });
   });
 
   it("swaps colours against a friend", async () => {
@@ -193,7 +201,16 @@ describe("store rematch", () => {
     finishGame("white", { name: "bob" });
 
     store.getState().rematch();
-    expect(lastCreate()).toEqual({ type: "create_room", color: "black", opponent: "human" });
+    expect(lastCreate()).toEqual({ type: "create_room", color: "black", opponent: "human", time: "none" });
+  });
+
+  it("keeps the time control of the game played", async () => {
+    const store = await loadStore();
+    connect();
+    finishGame("white", { name: "bob" }, { white: 0, black: 61_000, increment: 2_000, control: "3+2" });
+
+    store.getState().rematch();
+    expect(lastCreate()).toEqual({ type: "create_room", color: "black", opponent: "human", time: "3+2" });
   });
 
   it("keeps a rematch error on the end screen instead of a toast", async () => {
@@ -202,7 +219,7 @@ describe("store rematch", () => {
     finishGame("black", { name: "Engine (Hard)", ai: true, level: "hard" });
 
     store.getState().rematch();
-    expect(lastCreate()).toEqual({ type: "create_room", color: "white", opponent: "ai", level: "hard" });
+    expect(lastCreate()).toEqual({ type: "create_room", color: "white", opponent: "ai", level: "hard", time: "none" });
     fake.handlers?.onMessage({ type: "error", message: "The server is busy" });
     expect(store.getState().rematchError).toBe("The server is busy");
     expect(store.getState().room?.code).toBe("OLD123");
