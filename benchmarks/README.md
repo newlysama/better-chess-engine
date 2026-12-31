@@ -21,12 +21,14 @@ Development machine: AMD Ryzen 7 7700X (8 cores, 16 threads), Debian 13, clang 1
 | [1.2.0](v1.2.0/) | 1,692 M nodes/s | 3.99 M nodes/s | 48,571,324 | same engine as 1.1.0 |
 | [1.3.0](v1.3.0/) | 1,684 M nodes/s | 3.60 M nodes/s | 1,082,901 | [vs Stockfish](v1.3.0/strength.md), and the levels |
 | [1.3.1](v1.3.1/) | 1,659 M nodes/s | 3.67 M nodes/s | 1,082,901 | same engine as 1.3.0 |
+| [1.4.0](v1.4.0/) | 2,179 M nodes/s | 5.40 M nodes/s | 1,081,186 | [vs Stockfish](v1.4.0/strength.md) |
 
 Notes:
 - 1.0.0 was measured with the benchmark code of 1.1.0, built on the 1.0.0 engine, so that both versions run the same benchmark. Both count exactly the same nodes on every position.
 - 1.1.0 is about 4 % slower at move generation than 1.0.0: making a move now updates the position's hash incrementally (for the transposition table and repetitions), which the search needs.
 - 1.2.0 doesn't change the engine (console games against it, benchmarks): same signature as 1.1.0, and speeds within the measures' noise.
 - 1.3.0 prunes much more (null move, LMR, futility...): depth 7 searches 45 times fewer nodes, and each node costs more (a richer evaluation), so its nodes per second can't be compared with 1.2.0's. Its strength can: +300 to +350 Elo.
+- 1.4.0 makes the engine faster without changing its moves (pinned pieces in one bitboard, a captures-only generation for the quiescence search, an evaluation cache): +31 % perft, +47 % search. Only the quiescence search's captures-only generation changes the tree a little (stalemates are no longer seen there): 0.16 % fewer nodes, same best move and score on all 35 positions.
 - From one run to the next, speeds vary by about 2 %: compare versions measured on the same machine, and only trust bigger differences.
 - Before 1.1.0, the perft benchmark generated the moves of every position twice: its older results (about 750 M nodes/s, kept in the git history) can't be compared with these.
 

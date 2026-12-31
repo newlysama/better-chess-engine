@@ -789,6 +789,7 @@ The results of each version are in [`benchmarks/`](benchmarks/README.md), measur
 | 1.2.0 | 1.69 billion nodes/s | 3.99 million nodes/s |
 | 1.3.0 | 1.68 billion nodes/s | 3.60 million nodes/s (prunes much more: not comparable, see [`benchmarks/`](benchmarks/README.md)) |
 | 1.3.1 | 1.66 billion nodes/s | 3.67 million nodes/s (same engine as 1.3.0) |
+| 1.4.0 | 2.18 billion nodes/s | 5.40 million nodes/s |
 
 The move generation benchmark is still useful next to the search one: it measures move generation alone (generation, make / unmake), which the search's speed depends on but hides behind everything else it does.
 
