@@ -1,9 +1,12 @@
 import clsx from "clsx";
+import { useEffect, useState } from "react";
 
 import { Piece, type PieceCode } from "../board/Piece";
 import { characterFor, shapeColorClass } from "../characters";
 import { displayName, useT } from "../i18n";
+import { clocksAt, formatClock, LOW_TIME } from "../lib/clock";
 import type { Color, Player } from "../protocol/messages";
+import { useStore } from "../store";
 import { Shape } from "./Shape";
 
 interface PlayerBarProps {
@@ -13,13 +16,14 @@ interface PlayerBarProps {
   isTurn: boolean;
   extra: readonly string[]; // Pieces this player has more than the opponent
   advantage: number; // Material advantage of this player, in pawns (only shown when positive)
+  clock: boolean; // The game has a clock
 }
 
 /**
  * One side of the board: who plays it, with what colour, and the material it is up.
  * The side to move is filled with ink (the status line says it in words too).
  */
-export function PlayerBar({ color, player, isYou, isTurn, extra, advantage }: PlayerBarProps) {
+export function PlayerBar({ color, player, isYou, isTurn, extra, advantage, clock }: PlayerBarProps) {
   const t = useT();
   const character = player?.ai && player.level ? characterFor(player.level) : null;
   const name = character?.name ?? (player ? displayName(player.name, t) : undefined);
@@ -87,7 +91,41 @@ export function PlayerBar({ color, player, isYou, isTurn, extra, advantage }: Pl
       </div>
 
       <span className="shrink-0 text-[13px] lg:text-[15px]">{t(`color.${color}`)}</span>
+      {clock && <ClockFace color={color} />}
     </div>
+  );
+}
+
+/**
+ * A player's time left, ticking while it is their turn (only this re-renders, not the board).
+ */
+function ClockFace({ color }: { color: Color }) {
+  const room = useStore((state) => state.room);
+  const receivedAt = useStore((state) => state.roomReceivedAt);
+  const [now, setNow] = useState(() => performance.now());
+  const running = room?.phase === "playing" && room.sideToMove === color;
+
+  useEffect(() => {
+    if (!running) return;
+    const id = setInterval(() => setNow(performance.now()), 100);
+    return () => clearInterval(id);
+  }, [running]);
+
+  // A state newer than the last tick: count from its arrival
+  const time = room ? clocksAt(room, receivedAt, Math.max(now, receivedAt))?.[color] : undefined;
+  if (time === undefined) return null;
+
+  return (
+    <span
+      role="timer"
+      data-testid={`clock-${color}`}
+      className={clsx(
+        "shrink-0 px-1.5 text-[19px] font-bold tabular-nums lg:text-[26px]",
+        time < LOW_TIME && "bg-act text-white",
+      )}
+    >
+      {formatClock(time)}
+    </span>
   );
 }
 

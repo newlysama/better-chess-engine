@@ -25,7 +25,6 @@
 namespace server::core
 {
     using ConnectionId = std::uint64_t;
-    using Clock = std::chrono::steady_clock;
 
     /**
      * @struct Outgoing
@@ -43,10 +42,11 @@ namespace server::core
      */
     struct EngineRequest
     {
-        std::string code;        // Room's code
-        std::uint64_t id;        // Request id : the answer is ignored if the room moved on meanwhile
-        engine::game::Game game; // Copy of the game, the engine to move
-        EngineLevel level;       // Engine's level
+        std::string code;                    // Room's code
+        std::uint64_t id;                    // Request id : the answer is ignored if the room moved on meanwhile
+        engine::game::Game game;             // Copy of the game, the engine to move
+        EngineLevel level;                   // Engine's level
+        std::chrono::milliseconds budget{0}; // Most time the move may take, thinking delay included (0 : no clock)
     };
 
     /**
@@ -127,6 +127,14 @@ namespace server::core
          * @return std::size_t : number of removed rooms
          */
         std::size_t purge(Clock::time_point now);
+
+        /**
+         * @brief End the games whose player to move ran out of time.
+         *
+         * @param [in] now : current time
+         * @return std::vector<Outgoing> : the messages to send
+         */
+        std::vector<Outgoing> checkClocks(Clock::time_point now);
 
         /**
          * @brief Take the engine's moves to search (each request is given once).
@@ -241,12 +249,12 @@ namespace server::core
         /**
          * @brief Send a room's state to each of its connected participants.
          */
-        void broadcastState(const Room& room, std::vector<Outgoing>& out) const;
+        void broadcastState(const Room& room, Clock::time_point now, std::vector<Outgoing>& out) const;
 
         /**
          * @brief Build the JSON state of a room.
          */
-        nlohmann::json buildState(const Room& room) const;
+        nlohmann::json buildState(const Room& room, Clock::time_point now) const;
 
         /**
          * @brief Build the "room_joined" message of a participant.
@@ -264,7 +272,7 @@ namespace server::core
         /**
          * @brief Request the engine's move if it must play in a room (and no request is pending).
          */
-        void scheduleEngine(RoomEntry& entry);
+        void scheduleEngine(RoomEntry& entry, Clock::time_point now);
 
         /**
          * @brief Count the running games against the engine.

@@ -9,6 +9,7 @@
 
 #include "engine/search/engine_player.h"
 
+#include <algorithm>
 #include <format>
 
 namespace engine::search
@@ -58,7 +59,8 @@ namespace engine::search
 
     std::optional<engine::game::Move> chooseEngineMove(Searcher& searcher, const engine::game::Game& game,
                                                        EngineLevel level, std::mt19937& random,
-                                                       const std::atomic<bool>* stop) noexcept
+                                                       const std::atomic<bool>* stop,
+                                                       std::chrono::milliseconds budget) noexcept
     {
         const engine::game::MoveList& moves = game.m_moveList;
         if (moves.size() == 0)
@@ -76,8 +78,26 @@ namespace engine::search
 
         SearchLimits limits = limitsFor(level);
         limits.stop = stop;
+        if (budget.count() > 0)
+        {
+            limits.time = std::min(limits.time, budget);
+            limits.softTime = std::min(limits.softTime, budget * 2 / 3);
+        }
 
         return searcher.search(game, limits).bestMove;
+    }
+
+    std::chrono::milliseconds thinkingDelay(EngineLevel level, std::size_t legalMoves, std::chrono::milliseconds budget,
+                                            std::mt19937& random) noexcept
+    {
+        if (level == EngineLevel::MAX)
+        {
+            return 0ms;
+        }
+
+        std::uniform_int_distribution<std::chrono::milliseconds::rep> pick(1000, 3000);
+        std::chrono::milliseconds delay = legalMoves == 1 ? 300ms : std::chrono::milliseconds{pick(random)};
+        return budget.count() > 0 ? std::min(delay, budget) : delay;
     }
 
     std::optional<EngineLevel> parseEngineLevel(std::string_view text) noexcept

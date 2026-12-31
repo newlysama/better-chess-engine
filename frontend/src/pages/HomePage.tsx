@@ -6,7 +6,13 @@ import { Shape } from "../components/Shape";
 import { Sheet } from "../components/Sheet";
 import { useT } from "../i18n";
 import { loadSettings, reducedMotion, saveSettings } from "../lib/settings";
-import { normalizeRoomCode, type Color, type EngineLevel } from "../protocol/messages";
+import {
+  normalizeRoomCode,
+  timeControlSchema,
+  type Color,
+  type EngineLevel,
+  type TimeControl,
+} from "../protocol/messages";
 import { useStore } from "../store";
 import { supportsWebGL } from "../three/supportsWebGL";
 
@@ -24,6 +30,7 @@ export function HomePage() {
   const createRoom = useStore((state) => state.createRoom);
   const [level, setLevel] = useState<EngineLevel>(() => loadSettings().level);
   const [color, setColor] = useState<ColorChoice>(() => loadSettings().color);
+  const [time, setTime] = useTime();
   const character = characterFor(level);
   const still = useStill();
 
@@ -84,10 +91,11 @@ export function HomePage() {
           </div>
 
           <ColorGroup label={t("home.engineColor")} value={color} onChange={pickColor} />
+          <TimeGroup value={time} onChange={setTime} />
 
           <button
             type="button"
-            onClick={() => createRoom(color, level)}
+            onClick={() => createRoom(color, level, time)}
             className={clsx(
               "flex h-[58px] items-center justify-between bg-act px-5 text-left text-white hover:bg-[#c2221b] active:translate-y-px lg:h-16",
               FOCUS,
@@ -158,7 +166,7 @@ function BoardPanel() {
     <div
       data-testid="home-board"
       aria-hidden="true"
-      className="relative max-h-88 min-h-24 flex-1 lg:h-full lg:max-h-none"
+      className="relative max-h-80 min-h-24 flex-1 lg:h-full lg:max-h-none"
     >
       {/* Hard cut, no crossfade: the poster and the live frame are framed differently, a fade shows two boards */}
       <img
@@ -212,6 +220,43 @@ function ColorGroup({
   );
 }
 
+/** The time control setting, shared by the engine and friend games. */
+function useTime(): [TimeControl, (time: TimeControl) => void] {
+  const [time, setTime] = useState<TimeControl>(() => loadSettings().time);
+  return [
+    time,
+    (next) => {
+      setTime(next);
+      saveSettings({ time: next });
+    },
+  ];
+}
+
+function TimeGroup({ value, onChange }: { value: TimeControl; onChange: (value: TimeControl) => void }) {
+  const t = useT();
+  return (
+    <div role="radiogroup" aria-label={t("home.timeControl")} className="flex ring-2 ring-ink">
+      {timeControlSchema.options.map((choice) => (
+        <button
+          key={choice}
+          type="button"
+          role="radio"
+          aria-checked={choice === value}
+          aria-label={choice === "none" ? t("time.none") : undefined}
+          onClick={() => onChange(choice)}
+          className={clsx(
+            "h-11 flex-1 text-[15px] font-medium tabular-nums not-first:border-l-2 not-first:border-ink",
+            choice === value ? "bg-ink text-ground" : "hover:bg-ink/5 active:bg-ink/10",
+            FOCUS,
+          )}
+        >
+          {choice === "none" ? "∞" : choice}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 function ResumeBar() {
   const t = useT();
   const room = useStore((state) => state.room);
@@ -245,6 +290,7 @@ function InviteForm() {
   const t = useT();
   const createRoom = useStore((state) => state.createRoom);
   const [color, setColor] = useState<ColorChoice>("random");
+  const [time, setTime] = useTime();
 
   return (
     <div className="flex flex-col gap-3.5">
@@ -252,9 +298,10 @@ function InviteForm() {
         {t("home.yourColor")}
       </span>
       <ColorGroup labelledBy="home-invite-color" value={color} onChange={setColor} />
+      <TimeGroup value={time} onChange={setTime} />
       <button
         type="button"
-        onClick={() => createRoom(color)}
+        onClick={() => createRoom(color, undefined, time)}
         className={clsx("h-[52px] bg-ink text-base font-bold text-ground hover:bg-ink/85", FOCUS)}
       >
         {t("home.createGame")}

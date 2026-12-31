@@ -34,7 +34,22 @@ test.describe("Playing the engine", () => {
     const alice = await newPlayer("alice");
     await alice.home.playEngine("Max", "Black");
 
-    // The max level thinks about 1 s per move (the others answer at once)
+    // The max level thinks about 1 s per move (the others wait 1 to 3 s, as a human would)
+    await alice.game.expectStatus("The engine is thinking…");
+    await alice.game.expectStatus("Your turn");
+  });
+
+  test("plays on a clock, and takes its time at the weaker levels", async ({ newPlayer }) => {
+    const alice = await newPlayer("alice");
+    await alice.home.playEngine("Easy", "White", "3+2");
+
+    const white = alice.game.page.getByTestId("clock-white");
+    const black = alice.game.page.getByTestId("clock-black");
+    await expect(black).toHaveText("3:00");
+    // Our clock runs while it is our turn
+    await expect(white).not.toHaveText("3:00", { timeout: 3_000 });
+
+    await alice.game.play("e2e4");
     await alice.game.expectStatus("The engine is thinking…");
     await alice.game.expectStatus("Your turn");
   });

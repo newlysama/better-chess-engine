@@ -183,6 +183,7 @@ function Game({ room, role }: { room: RoomState; role: Role }) {
       isTurn={room.phase === "playing" && room.sideToMove === color}
       extra={material.extra[color]}
       advantage={color === "white" ? material.advantage : -material.advantage}
+      clock={room.clock != null}
     />
   );
 

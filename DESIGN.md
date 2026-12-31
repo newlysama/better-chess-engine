@@ -171,7 +171,7 @@ Room codes use `tabular-nums` with wide tracking (0.12em inline, 0.35em in the c
 ## Layout
 
 - **One viewport, no page scroll.** The app shell is `h-dvh` flex column: header, optional connection banner, main. Home, game, end and invite screens fit at 390×844 and 1440×900 and stay usable at 375×667. Only the move list scrolls, inside its own box (`overscroll-contain`).
-- **Board-first.** Phone home: 3D board panel (flexes, max 352px tall, shrinks first), then opponent tiles, colour control, red CTA, two sheet links. Phone game: opponent bar, character line, board, your bar, status row, move list (takes the rest), actions. Desktop (lg, 64rem): board on the left, panel on the right as tall as the board (home: `1fr | 26rem`; game: `auto | 1fr`, board up to 744px).
+- **Board-first.** Phone home: 3D board panel (flexes, max 320px tall, shrinks first), then opponent tiles, colour control, time control, red CTA, two sheet links. Phone game: opponent bar, character line, board, your bar, status row, move list (takes the rest), actions. Desktop (lg, 64rem): board on the left, panel on the right as tall as the board (home: `1fr | 26rem`; game: `auto | 1fr`, board up to 744px).
 - **The board sizes itself from the space left**, with container query units: `min(100cqw, 100cqh - var(--below))` on a phone, never from the page height.
 - **Secondary flows open in a sheet**, not below the fold: "Invite a friend" and "I have a code" are a bottom sheet on a phone and a centred dialog from md.
 - **Containers:** `max-w-6xl` (home), `max-w-7xl` (game); gutters 16px, 40px from md.
@@ -218,13 +218,13 @@ The end field uses `box-shadow: 0 0 0 100vmax var(--color-end)` with a clip-path
 Three-column radio group, 104px tall (128px lg). Shape (26px) top left, level top right, name (700) and tag below. Unselected: 2px inset ring; selected: ink fill, ground text. Press scales to 0.96 over 100ms, off under reduced motion or the site motion setting.
 
 ### Segmented control
-Colour choice (White / Random / Black) and language: a 2px ink ring, 2px dividers, 44px options; selected is ink fill.
+Colour choice (White / Random / Black), time control (∞ / 3+2 / 5+3 / 10+5 / 15+10, tabular figures, ∞ read as "No limit") and language: a 2px ink ring, 2px dividers, 44px options; selected is ink fill.
 
 ### Inputs
 Ground fill, 2px inset ink ring, square. Focus turns the ring red, no outline. The code input is 56px, 24px 700 centred, wide tracking, uppercase.
 
 ### Player bar
-56px (88px lg). Side to move: ink fill, ground text, and the character shape turns (motion-safe). Idle: 2px inset ring. Leading mark: the character shape for the engine, else a square in the side's colour (outlined white, filled black). Second line: level, captured-material chip (light square fill so black pieces read on ink), `+N` advantage.
+56px (88px lg). Side to move: ink fill, ground text, and the character shape turns (motion-safe). Idle: 2px inset ring. Leading mark: the character shape for the engine, else a square in the side's colour (outlined white, filled black). Second line: level, captured-material chip (light square fill so black pieces read on ink), `+N` advantage. Last, on a clock: the time left (`role="timer"`, 19px 700 tabular, 26px lg), `m:ss`, tenths under 10 s; under 20 s it sits on a red field (white text).
 
 ### Board
 64 `<button data-square>` squares in an 8-column grid, 2px ink frame, coordinates in an `aria-hidden` overlay (10px, 600). Cburnett SVG pieces (GPLv2+ / CC BY-SA 3.0), loaded as URLs. Last move, selected, legal target (ink 55 % dot; capture = ring), drag hover (ink 15 %), check (4px red inset ring). Offline board drops to 55 % opacity. Promotion: four 64px (80px sm) piece buttons in a 2px-ruled strip over the board; Escape or outside tap cancels.
@@ -261,7 +261,7 @@ Engine levels as characters: easy = **Pépin** (yellow triangle, "Beginner"), me
 WCAG 2.2 AA; axe reports 0 serious or critical issues. The board is a labelled group with roving tabindex: arrows move focus (flipped for black), Enter or Space selects and moves; page arrow keys browse history only outside the board. Square labels read "e2, white pawn". Promotion and dialogs trap focus and close on Escape. Choice groups are `role="radiogroup"` with `aria-checked`. Status changes and copy results use live regions. Decorative shapes, pieces and scenes are `aria-hidden`.
 
 ### Frozen e2e hooks
-Do not rename or remove: testids `status`, `room-code`, `result-headline`, `result-detail`; `data-square="<square>"` on each square button; the move list is the only `<ol>` on the game page.
+Do not rename or remove: testids `status`, `room-code`, `result-headline`, `result-detail`, `clock-white`, `clock-black`; `data-square="<square>"` on each square button; the move list is the only `<ol>` on the game page.
 
 ## Do's and Don'ts
 

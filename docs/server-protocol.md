@@ -42,7 +42,7 @@ A disconnected player keeps their seat. The opponent sees `"connected": false` u
 
 ```json
 {"type": "create_room", "color": "white", "opponent": "human"}
-{"type": "create_room", "color": "black", "opponent": "ai", "level": "hard"}
+{"type": "create_room", "color": "black", "opponent": "ai", "level": "hard", "time": "10+5"}
 ```
 
 | Field | Values | Default |
@@ -50,6 +50,11 @@ A disconnected player keeps their seat. The opponent sees `"connected": false` u
 | `color` | `"white"`, `"black"`, `"random"` | `"random"` |
 | `opponent` | `"human"`, `"ai"` (the engine) | `"human"` |
 | `level` | `"easy"`, `"medium"`, `"hard"`, `"max"` (only with `"opponent": "ai"`) | `"medium"` |
+| `time` | `"none"` (no clock), `"3+2"`, `"5+3"`, `"10+5"`, `"15+10"` (minutes for the game + seconds added per move) | `"none"` |
+
+### Clock
+
+With a time control, each player's clock runs during their turn, from the moment the game starts (both seats taken), connected or not. After a move, the increment is added. A player whose time runs out loses (`"reason": "timeout"`), or draws if the opponent can't checkmate: a lone king, or a king and a single minor piece. The server checks the clocks every 100 ms, and before every action: a move sent too late ends the game instead.
 
 Answer: `room_joined` (with the 6-character invitation code), then `state`.
 
@@ -63,6 +68,8 @@ With `"opponent": "ai"`, the engine takes the other seat and the game starts at 
 | `medium` | About 1500 Elo: searches 3 plies deep, and plays a random legal move 6% of the time |
 | `hard` | About 2000 Elo: searches 8,000 nodes per move |
 | `max` | Full strength: searches about 1 s per move (1.5 s at most) |
+
+The `easy`, `medium` and `hard` levels answer after a thinking delay, as a human would: 1 to 3 s at random (0.3 s for a forced move). `max` plays as soon as its search ends. On a clock, the engine never runs out of time: a move takes at most 1/30 of its time left plus half the increment (1/20 for `max`).
 
 The engine refuses draw offers (`offer_draw` is answered with an error), but a player can still claim a draw (`claim_draw`). A room against the engine can be watched like any other. The number of running games against the engine is limited (32): beyond it, `create_room` is answered with an error.
 
@@ -135,7 +142,8 @@ Sent to every connected participant (players and spectators) after every change.
     "spectators": 2,
     "drawOffer": null,
     "canClaimDraw": false,
-    "result": null
+    "result": null,
+    "clock": {"white": 597200, "black": 600000, "increment": 5000, "control": "10+5"}
   }
 }
 ```
@@ -148,8 +156,9 @@ Sent to every connected participant (players and spectators) after every change.
 | `players.<color>` | `null` while the seat is free. `"ai": true` when the engine holds the seat (its `name` is e.g. `"Engine (Medium)"`, and `level` gives its level) |
 | `drawOffer` | Color offering a draw, or `null` |
 | `result` | `null` until the game ends, then `{"winner": "white" \| "black" \| null, "reason": "…"}` |
+| `clock` | `null` without a clock. Else the time left of each player in ms when the message was sent (the side to move's clock keeps running), the increment in ms, and the time control |
 
-End reasons: `checkmate`, `stalemate`, `insufficient_material`, `fivefold_repetition`, `seventy_five_moves` (automatic), `threefold_repetition`, `fifty_moves` (claimed), `resignation`, `agreement`.
+End reasons: `checkmate`, `stalemate`, `insufficient_material`, `fivefold_repetition`, `seventy_five_moves` (automatic), `threefold_repetition`, `fifty_moves` (claimed), `resignation`, `agreement`, `timeout`.
 
 ---
 

@@ -236,4 +236,90 @@ namespace test
         EXPECT_FALSE(room.getWinner().has_value());
     }
 
+    // ---------------------------------------------------------------------
+    // CLOCK
+    // ---------------------------------------------------------------------
+
+    using namespace std::chrono_literals;
+
+    // Scenario: the offered time controls, and nothing else.
+    TEST(RoomTest, TimeControls)
+    {
+        ASSERT_TRUE(parseTimeControl("10+5").has_value());
+        EXPECT_EQ(parseTimeControl("10+5")->initial, 10min);
+        EXPECT_EQ(parseTimeControl("10+5")->increment, 5s);
+        EXPECT_EQ(parseTimeControl("3+2")->initial, 3min);
+        EXPECT_EQ(parseTimeControl("15+10")->increment, 10s);
+        EXPECT_FALSE(parseTimeControl("1+0").has_value());
+        EXPECT_FALSE(parseTimeControl("none").has_value());
+    }
+
+    // Scenario: the clock of the player to move runs, a move adds the increment.
+    TEST(RoomTest, ClockRunsAndAddsTheIncrement)
+    {
+        const Clock::time_point start = Clock::now();
+        Room room{
+            "ABCDEF", TimeControl{60s, 2s}
+        };
+        ASSERT_TRUE(room.takeSeat("white", Color::WHITE, start).has_value());
+        EXPECT_EQ(room.getRemaining(Color::WHITE, start + 30s), 60s); // Waiting : nothing runs
+        ASSERT_TRUE(room.takeSeat("black", Color::BLACK, start + 5s).has_value());
+
+        EXPECT_EQ(room.getRemaining(Color::WHITE, start + 15s), 50s);
+        EXPECT_EQ(room.getRemaining(Color::BLACK, start + 15s), 60s);
+
+        ASSERT_TRUE(room.playMove("white", "e2e4", start + 15s).has_value());
+        EXPECT_EQ(room.getRemaining(Color::WHITE, start + 20s), 52s);
+        EXPECT_EQ(room.getRemaining(Color::BLACK, start + 20s), 55s);
+
+        // Over : the clocks stop
+        ASSERT_TRUE(room.resign("black").has_value());
+        EXPECT_EQ(room.getRemaining(Color::BLACK, start + 1h), 60s);
+        EXPECT_FALSE(room.checkFlag(start + 1h));
+    }
+
+    // Scenario: the player to move runs out of time and loses, a late move is refused.
+    TEST(RoomTest, FlagFalls)
+    {
+        const Clock::time_point start = Clock::now();
+        Room room{
+            "ABCDEF", TimeControl{60s, 0s}
+        };
+        ASSERT_TRUE(room.takeSeat("white", Color::WHITE, start).has_value());
+        ASSERT_TRUE(room.takeSeat("black", Color::BLACK, start).has_value());
+        ASSERT_TRUE(room.playMove("white", "e2e4", start + 10s).has_value());
+
+        EXPECT_FALSE(room.checkFlag(start + 69s));
+        EXPECT_FALSE(room.playMove("black", "e7e5", start + 71s).has_value());
+        EXPECT_EQ(room.getPhase(), RoomPhase::FINISHED);
+        EXPECT_EQ(room.getEndReason(), EndReason::TIMEOUT);
+        EXPECT_EQ(room.getWinner(), Color::WHITE);
+        EXPECT_EQ(room.getRemaining(Color::BLACK, start + 71s), 0s);
+        EXPECT_EQ(room.getRemaining(Color::WHITE, start + 71s), 50s);
+    }
+
+    // Scenario: without a clock, the time never runs out.
+    TEST(RoomTest, NoClock)
+    {
+        const Clock::time_point start = Clock::now();
+        Room room{"ABCDEF"};
+        ASSERT_TRUE(room.takeSeat("white", Color::WHITE, start).has_value());
+        ASSERT_TRUE(room.takeSeat("black", Color::BLACK, start).has_value());
+
+        EXPECT_FALSE(room.getTimeControl().has_value());
+        EXPECT_FALSE(room.checkFlag(start + 24h));
+        EXPECT_TRUE(room.playMove("white", "e2e4", start + 24h).has_value());
+    }
+
+    // Scenario: running out of time against a lone king (or a single minor piece) is a draw.
+    TEST(RoomTest, MaterialToCheckmate)
+    {
+        EXPECT_TRUE(canCheckmate(engine::game::Game{}, Color::WHITE));
+        EXPECT_FALSE(canCheckmate(engine::game::Game{"4k3/8/8/8/8/8/8/4K3 w - - 0 1"}, Color::BLACK));
+        EXPECT_FALSE(canCheckmate(engine::game::Game{"4k3/8/8/8/8/8/8/2N1K3 w - - 0 1"}, Color::WHITE));
+        EXPECT_TRUE(canCheckmate(engine::game::Game{"4k3/8/8/8/8/8/8/2NBK3 w - - 0 1"}, Color::WHITE));
+        EXPECT_TRUE(canCheckmate(engine::game::Game{"4k3/8/8/8/8/8/P7/4K3 w - - 0 1"}, Color::WHITE));
+        EXPECT_TRUE(canCheckmate(engine::game::Game{"4k3/8/8/8/8/8/8/R3K3 w - - 0 1"}, Color::WHITE));
+    }
+
 } // namespace test

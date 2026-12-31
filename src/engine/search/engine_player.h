@@ -10,6 +10,7 @@
 #ifndef ENGINE_PLAYER_H_
 #define ENGINE_PLAYER_H_
 
+#include <chrono>
 #include <optional>
 #include <random>
 #include <string>
@@ -50,11 +51,26 @@ namespace engine::search
      * @param [in]      level    : the engine's level
      * @param [in, out] random   : random generator (random moves of the easy level)
      * @param [in]      stop     : stops the search once set (optional)
+     * @param [in]      budget   : most time the search may take, on a clock (0 : the level's own limits)
      * @return the move, or nothing if the game is over
      */
     std::optional<engine::game::Move> chooseEngineMove(Searcher& searcher, const engine::game::Game& game,
                                                        EngineLevel level, std::mt19937& random,
-                                                       const std::atomic<bool>* stop = nullptr) noexcept;
+                                                       const std::atomic<bool>* stop = nullptr,
+                                                       std::chrono::milliseconds budget = {}) noexcept;
+
+    /**
+     * @brief Time the weaker levels wait before playing, as a human would : 1 to 3 s, 0.3 s for a forced
+     * move, none for MAX (full strength plays as fast as it can).
+     *
+     * @param [in]      level      : the engine's level
+     * @param [in]      legalMoves : number of legal moves
+     * @param [in]      budget     : most time the move may take, on a clock (0 : no clock)
+     * @param [in, out] random     : random generator
+     * @return the time to wait, search included, at most the budget
+     */
+    std::chrono::milliseconds thinkingDelay(EngineLevel level, std::size_t legalMoves, std::chrono::milliseconds budget,
+                                            std::mt19937& random) noexcept;
 
     /**
      * @brief Parse a level ("easy", "medium", "hard", "max").
