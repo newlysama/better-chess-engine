@@ -28,13 +28,14 @@ The engine is the project's own, not Stockfish: the site is the playable face of
 
 ## Capabilities and Constraints
 
-- Opponents: the engine (`easy`: 2 plies + 20 % random moves, `medium`: 0.5 s per move, `hard`: 1.5 s per move) or a human via a 6-character code / link. Color: white, black or random.
+- Opponents: the engine (`easy`, `medium`, `hard`, `max`: see `docs/server-protocol.md`; the weaker levels answer after a 1 to 3 s thinking delay) or a human via a 6-character code / link. Color: white, black or random.
 - Game actions: move (click or drag, promotion choice), resign, offer / accept / decline a draw (the engine refuses draw offers), claim a draw (threefold, fifty moves). Nine end reasons.
+- Clocks: no limit, 3+2, 5+3, 10+5 or 15+10; a player out of time loses.
 - Spectator mode, opponent disconnection, session taken over by another tab.
-- Not available (needs a backend change): clocks, takeback, engine evaluation or principal variation, saved games, accounts, ratings. The engine runs at most 32 games at once.
+- Not available (needs a backend change): takeback, engine evaluation or principal variation, saved games, accounts, ratings. The engine runs at most 32 games at once.
 - Rematch is possible client-side (a new room with the same settings).
 - Languages: English and French (French detected from the browser).
-- The existing Playwright scenarios (`frontend/e2e/`, 22 tests) are the behavior contract.
+- The existing Playwright scenarios (`frontend/e2e/`) are the behavior contract.
 - Stack: open ("carte blanche"), currently React 19, Vite, Tailwind 4, zustand, react-chessboard, chess.js.
 
 ## Brand Commitments
@@ -45,8 +46,8 @@ The engine is the project's own, not Stockfish: the site is the playable face of
 
 ## Evidence on Hand
 
-- Engine benchmarks, `benchmarks/v1.1.0/strength.md` and `benchmarks/README.md`: about even with Stockfish 17.1 limited to UCI_Elo 2500 at 10+0.1 (48 % score); 85 % vs 1900, 13 % vs 2800. This is a fast-time-control engine comparison, **not a human rating**: never present it as an Elo of the levels.
-- Speed: perft 1.69 billion nodes/s (16 threads), search 3.99 M nodes/s (1 thread), on an AMD Ryzen 7 7700X.
+- Engine benchmarks, `benchmarks/v1.4.0/strength.md` and `benchmarks/README.md`: against Stockfish 17.1 limited by UCI_Elo at 10+0.1, 84 % vs 2500, 39 % vs 2800, 20 % vs 3000. This is a fast-time-control engine comparison, **not a human rating**: never present it as an Elo of the levels.
+- Speed: perft 2.18 billion nodes/s (16 threads), search 5.40 M nodes/s (1 thread), on an AMD Ryzen 7 7700X.
 - No user testimonials, no usage numbers, no human ratings of the levels exist: do not invent any.
 
 ## Product Principles
