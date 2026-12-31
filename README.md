@@ -160,7 +160,7 @@ A GitHub Actions pipeline (`.github/workflows/build.yml`) automatically builds t
 
 ## What's not implemented yet
 
-- **Clocks**: games have no time control yet, and a disconnected player is never declared forfeit.
+- **Disconnection**: a disconnected player is never declared forfeit (on a clock, their time keeps running).
 - **Persistence**: games are kept in memory only: restarting the server ends the running games, and finished games aren't saved.
 - **Accounts and rating**: players are anonymous (a name per session).
 - **TLS in the console client**: it only supports `ws://`, so it can't connect to a server deployed behind HTTPS, like [better-than-chess.pro](https://better-than-chess.pro).
