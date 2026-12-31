@@ -140,7 +140,7 @@ Engine tests (GoogleTest, `test_engine`) cover:
 
 UCI tests (GoogleTest, `test_uci`) cover the protocol: `go` parameters and time management, `position` parsing, `info` lines (centipawns and mates), and the engine's answers (handshake, searches, `go infinite` / `stop`, `quit`, errors).
 
-Server tests (GoogleTest, `test_server`) cover the rooms (seats, moves, draws, resignation: `test_room.cpp`), the lobby (the whole JSON protocol, reconnection, purge, games against the engine: `test_lobby.cpp`) without any network.
+Server tests (GoogleTest, `test_server`) cover the rooms (seats, moves, draws, resignation, clock: `test_room.cpp`), the lobby (the whole JSON protocol, reconnection, purge, clocks, games against the engine: `test_lobby.cpp`) without any network.
 
 Options tests (GoogleTest, `test_options`) cover the command-line options: the console's color, level, FEN and two-player mode, in any order, the refused conflicts, and the benchmarks (`test_options.cpp`).
 
@@ -418,7 +418,7 @@ To run your own server instead, with Docker only:
 docker compose up -d --build
 ```
 
-Then open http://localhost:8000, create a game and send the invitation link. The rest of this section is about playing from the console.
+Then open http://localhost:8000, create a game and send the invitation link. Games on the website can be played on a clock (3+2, 5+3, 10+5 or 15+10: minutes + seconds per move, or no limit), against a friend or the engine; the engine's weaker levels take 1 to 3 s per move, as a human would (see [the protocol](docs/server-protocol.md#clock)). The rest of this section is about playing from the console.
 
 **Where to connect, locally:**
 
